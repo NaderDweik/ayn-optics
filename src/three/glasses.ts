@@ -30,6 +30,26 @@ function outline(s: LensShape, n = 120): THREE.Vector2[] {
   return pts;
 }
 
+/** One-piece shield: a wide superellipse with a nose cut-out, centred on x = 0, counter-clockwise. */
+function shieldOutline(s: LensShape, half: number, n = 180): THREE.Vector2[] {
+  const pts: THREE.Vector2[] = [];
+  const e = 2 / s.n;
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2;
+    const c = Math.cos(t);
+    const si = Math.sin(t);
+    const x = half * Math.sign(c) * Math.abs(c) ** e;
+    let y = s.h * Math.sign(si) * Math.abs(si) ** e;
+    const xn = Math.abs(x) / half;
+    if (y < 0) {
+      y *= 1 + s.drop * Math.max(0, (xn - 0.3) / 0.7);
+      y += s.h * 0.95 * Math.exp(-((x / 0.11) ** 2));
+    } else y += s.h * 0.12 * xn * xn;
+    pts.push(new V2(x, y));
+  }
+  return pts;
+}
+
 /** Offset a closed CCW polygon along its outward normals. */
 function offset(pts: THREE.Vector2[], d: (nx: number, ny: number) => number): THREE.Vector2[] {
   const n = pts.length;
@@ -263,18 +283,21 @@ export class Glasses {
       return obj;
     };
 
+    const shieldPts = model.shield ? shieldOutline(s, cx + s.w) : null;
+    let lensG: THREE.Group | null = null;
     for (const side of [1, -1]) {
       // world-space outline for this side, kept counter-clockwise
-      let pts = base.map((p) => new V2(side * (cx + p.x), p.y));
-      if (side < 0) pts = pts.reverse();
+      let pts = shieldPts ? shieldPts.map((p) => p.clone()) : base.map((p) => new V2(side * (cx + p.x), p.y));
+      if (side < 0 && !shieldPts) pts = pts.reverse();
+      if (!shieldPts || side > 0) {
 
       // --- lens (polar grid so it can carry a real base curve) ---
       const R = 10;
       const N = pts.length;
       const pos: number[] = [];
       const idx: number[] = [];
-      const ccx = side * cx;
-      const bulge = 0.035;
+      const ccx = shieldPts ? 0 : side * cx;
+      const bulge = shieldPts ? 0.05 : 0.035;
       pos.push(ccx, 0, fz(ccx) + bulge);
       for (let r = 1; r <= R; r++) {
         const k = r / R;
@@ -302,11 +325,13 @@ export class Glasses {
       lg.computeVertexNormals();
       const lens = new THREE.Mesh(lg, this.lensMat);
       lens.renderOrder = 2;
-      const lensG = new THREE.Group();
+      lensG = new THREE.Group();
       lensG.add(lens);
-      add(lensG, new V3(side * 0.32, 0.02, 0.16));
+      add(lensG, shieldPts ? new V3(0, 0.04, 0.32) : new V3(side * 0.32, 0.02, 0.16));
+      }
 
       // --- rim ---
+      if (!shieldPts) {
       let rim: THREE.Mesh;
       if (model.acetate) {
         const outer = offset(pts, (_nx, ny) => model.rim * (1.25 + 0.9 * Math.max(0, ny)));
@@ -342,6 +367,7 @@ export class Glasses {
       const rimG = new THREE.Group();
       rimG.add(rim);
       add(rimG, new V3(side * 0.05, 0, 0.18));
+      }
 
       // --- endpiece + hinge ---
       let hinge = pts[0];
@@ -394,7 +420,7 @@ export class Glasses {
       this.temples.push({ obj: temple, side });
 
       // --- nose pads (wire frames) ---
-      if (!model.acetate && !this.inside) {
+      if (!model.acetate && !this.inside && !shieldPts) {
         let inner = pts[0];
         for (const p of pts) if (p.y < 0 && p.y > -s.h * 0.75 && side * p.x < side * inner.x) inner = p;
         const px = inner.x + side * 0.018;
@@ -410,20 +436,20 @@ export class Glasses {
       }
       if (side > 0) {
         const la = new THREE.Object3D();
-        la.position.set(cx + s.w * 0.35, -s.h * 0.2, fz(cx) + bulge);
-        lensG.add(la);
+        la.position.set(cx + s.w * 0.35, -s.h * 0.2, fz(cx) + 0.035);
+        lensG?.add(la);
         this.anchors.lens = la;
       }
     }
 
     // --- bridge(s) ---
-    const rp = base.map((p) => new V2(cx + p.x, p.y));
+    const rp = shieldPts ?? base.map((p) => new V2(cx + p.x, p.y));
     let ib = rp[0];
     for (const p of rp) if (p.y > s.h * 0.2 && p.y < s.h * 0.75 && p.x < ib.x) ib = p;
     const bridgeG = new THREE.Group();
     const bw = model.acetate ? model.rim * 0.9 : model.rim * 1.05;
     const bh = model.acetate ? model.rim * 1.6 : model.rim * 1.05;
-    bridgeG.add(
+    if (!shieldPts) bridgeG.add(
       new THREE.Mesh(
         sweep([new V3(ib.x + 0.01, ib.y, fz(ib.x)), new V3(model.bridge * 0.35, ib.y + 0.03, 0.012), new V3(0, ib.y + 0.045, 0.016), new V3(-model.bridge * 0.35, ib.y + 0.03, 0.012), new V3(-ib.x - 0.01, ib.y, fz(ib.x))], () => [bh, bw]),
         this.frameMat,

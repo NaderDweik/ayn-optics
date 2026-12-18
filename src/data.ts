@@ -28,6 +28,8 @@ export interface Model {
   rim: number;
   acetate: boolean;
   doubleBridge: boolean;
+  /** one continuous lens across both eyes, rimless under a brow bar */
+  shield?: boolean;
   browBar: boolean;
   /** how much the front wraps around the face */
   wrap: number;
@@ -86,7 +88,7 @@ export const models: Model[] = [
   { id: 'wadi', name: { en: 'Wadi', ar: 'وادي' }, kind: { en: 'Acetate square', ar: 'مربع أسيتات' }, price: 185, lens: L(0.25, 0.18, 4.2, { tilt: 0.04 }), rim: 0.03, acetate: true, doubleBridge: false, browBar: false, wrap: 0.12, bridge: 0.08, finish: 'onyx', tint: 'smoke', weight: 27 },
   { id: 'qamar', name: { en: 'Qamar', ar: 'قمر' }, kind: { en: 'Round wire', ar: 'دائري سلكي' }, price: 165, lens: L(0.21, 0.21, 2), rim: 0.009, acetate: false, doubleBridge: false, browBar: false, wrap: 0.08, bridge: 0.1, finish: 'titanium', tint: 'amber', weight: 14 },
   { id: 'petra', name: { en: 'Petra', ar: 'بترا' }, kind: { en: 'Cat-eye acetate', ar: 'عين القطة أسيتات' }, price: 210, lens: L(0.26, 0.17, 3, { lift: 0.5, tilt: 0.08 }), rim: 0.028, acetate: true, doubleBridge: false, browBar: false, wrap: 0.12, bridge: 0.08, finish: 'tortoise', tint: 'smoke', weight: 24 },
-  { id: 'rum', name: { en: 'Rum', ar: 'رم' }, kind: { en: 'Wrap shield', ar: 'درع رياضي' }, price: 260, lens: L(0.3, 0.17, 3.4, { drop: 0.25, tilt: 0.1 }), rim: 0.014, acetate: false, doubleBridge: false, browBar: true, wrap: 0.42, bridge: 0.05, finish: 'gunmetal', tint: 'ice', weight: 22 },
+  { id: 'rum', name: { en: 'Rum', ar: 'رم' }, kind: { en: 'Wrap shield', ar: 'درع رياضي' }, price: 260, lens: L(0.3, 0.2, 3.2, { drop: 0.3 }), rim: 0.014, acetate: false, doubleBridge: false, shield: true, browBar: true, wrap: 0.42, bridge: 0.05, finish: 'gunmetal', tint: 'ice', weight: 22 },
   { id: 'aqaba', name: { en: 'Aqaba', ar: 'العقبة' }, kind: { en: 'Pilot double bridge', ar: 'طيار جسر مزدوج' }, price: 230, lens: L(0.27, 0.2, 3.4, { drop: 0.18, pinch: 0.08 }), rim: 0.012, acetate: false, doubleBridge: true, browBar: false, wrap: 0.14, bridge: 0.08, finish: 'titanium', tint: 'ice', weight: 18 },
   { id: 'jerash', name: { en: 'Jerash', ar: 'جرش' }, kind: { en: 'Bold acetate', ar: 'أسيتات عريض' }, price: 195, lens: L(0.26, 0.2, 3.6), rim: 0.036, acetate: true, doubleBridge: false, browBar: false, wrap: 0.1, bridge: 0.09, finish: 'crystal', tint: 'ember', weight: 29 },
   { id: 'dana', name: { en: 'Dana', ar: 'ضانا' }, kind: { en: 'Slim oval', ar: 'بيضاوي نحيف' }, price: 145, lens: L(0.24, 0.16, 2.2), rim: 0.008, acetate: false, doubleBridge: false, browBar: false, wrap: 0.1, bridge: 0.09, finish: 'gunmetal', tint: 'clear', weight: 12 },
