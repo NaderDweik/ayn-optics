@@ -122,7 +122,8 @@ const enRuntime: Record<string, string> = {
   'r.full': 'Full',
 };
 
-let lang: Lang = (localStorage.getItem('ayn-lang') as Lang) || 'en';
+const urlLang = new URLSearchParams(location.search).get('lang');
+let lang: Lang = urlLang === 'ar' || urlLang === 'en' ? urlLang : (localStorage.getItem('ayn-lang') as Lang) || 'en';
 const originals = new Map<Element, string>();
 const listeners: (() => void)[] = [];
 

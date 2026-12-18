@@ -245,7 +245,7 @@ main, .foot { position: relative; z-index: 2; }
 .tot { display: flex; justify-content: space-between; font: 600 20px var(--disp); }
 .checkout { display: grid; gap: 8px; }
 
-.toast { position: fixed; bottom: 24px; left: 50%; z-index: 90; transform: translate(-50%, 140%); background: var(--ink); color: var(--bg); padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); max-width: calc(100vw - 30px); text-align: center; }
+.toast { position: fixed; bottom: 24px; left: 50%; z-index: 90; transform: translate(-50%, calc(100% + 60px)); background: var(--ink); color: var(--bg); padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); max-width: calc(100vw - 30px); text-align: center; }
 .toast.on { transform: translate(-50%, 0); }
 
 /* ---------- try-on ---------- */
