@@ -86,6 +86,7 @@ export class Stage {
   private frames = 0;
   private maxPR = 1;
   private lensOpacity = 1;
+  private sweepU = { uSweep: { value: -1 }, uRes: { value: new THREE.Vector2(1, 1) } };
   private sunTarget = [new THREE.Color(0.42, 0.03, 0.02), new THREE.Color(0.62, 0.1, 0.04)];
 
   private setPR(pr: number): void {
@@ -196,6 +197,17 @@ export class Stage {
     this.composer.addPass(new OutputPass());
 
     this.apply(config, true);
+    // light sweep across the product lenses (screen-space band, studio only)
+    this.glasses.lensMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uSweep = this.sweepU.uSweep;
+      sh.uniforms.uRes = this.sweepU.uRes;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('void main() {', 'uniform float uSweep; uniform vec2 uRes;\nvoid main() {')
+        .replace('#include <opaque_fragment>', `float sw = gl_FragCoord.x / uRes.x + gl_FragCoord.y / uRes.y * 0.35 - uSweep;
+          outgoingLight += vec3(1.0, 0.92, 0.85) * (smoothstep(0.045, 0.0, abs(sw)) * 1.6 + smoothstep(0.12, 0.0, abs(sw)) * 0.25);
+          #include <opaque_fragment>`);
+    };
+    this.glasses.lensMat.customProgramCacheKey = () => 'ayn-sweep';
     addEventListener('pointermove', (e) => this.pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1), { passive: true });
     addEventListener('resize', () => this.resize());
     this.resize();
@@ -414,6 +426,10 @@ export class Stage {
     const H = this.h;
     this.camera.setViewOffset(W, H, -c.shiftX * W, c.shiftY * H, W, H);
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = (1 - c.explode) * (1 - ev) * Math.min(1, (c.dist - 1) / 2);
+    // one pass every 6 s, from left to right
+    const ph = (t % 6) / 1.4;
+    this.sweepU.uSweep.value = ph < 1 ? -0.3 + ph * 1.8 : -1;
+    this.sweepU.uRes.value.set(this.renderer.domElement.width, this.renderer.domElement.height);
     this.sunMat.uniforms.uO.value = c.sun;
     (this.sunMat.uniforms.uC1.value as THREE.Color).lerp(this.sunTarget[0], 1 - Math.exp(-3 * dt));
     (this.sunMat.uniforms.uC2.value as THREE.Color).lerp(this.sunTarget[1], 1 - Math.exp(-3 * dt));

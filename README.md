@@ -7,6 +7,8 @@ An interactive 3D shop for a (fictional) sunglasses studio in Amman. Everything 
 - **Craft:** the frame comes apart as you scroll, with labels that follow each part.
 - **Make yours:** drag to rotate. Choose the model, frame finish and lens. Laser engraving is shown on the temple in close-up. Fold and X-ray views.
 - **Shop:** product shots made by the 3D engine on load, filters, quick add.
+- **Collection lookbook:** a pinned sideways scroll through five large renders, each in front of its own lens-coloured glow.
+- **Works offline and installs as an app:** a service worker keeps one cache per deploy. The page also includes Product and Store structured data.
 - **Live try-on:** your webcam and MediaPipe face landmarks put the 3D frame on your face. A hidden head shape hides the temples when you turn, it suggests a frame from your face shape, and you can save a photo. Video never leaves the device.
 - **Glare comparison:** a wipe during the ride shows the world without a lens next to the polarised view.
 - **Sound:** an engine note and wind that follow your scroll speed, plus a studio drone, all made in Web Audio. Off by default.
