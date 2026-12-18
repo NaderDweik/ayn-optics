@@ -29,6 +29,8 @@ export class TryOn {
   private quat = new THREE.Quaternion();
   private scl = 0;
   private miss = 0;
+  private hideT = 0;
+  private token = 0;
 
   constructor(
     private getConfig: () => Config,
@@ -66,6 +68,7 @@ export class TryOn {
       this.sync();
     });
     addEventListener('keydown', (e) => e.key === 'Escape' && this.running && this.close());
+    addEventListener('resize', () => this.running && this.renderer && this.video.videoWidth && this.layout());
   }
 
   private say(key: string): void {
@@ -89,6 +92,8 @@ export class TryOn {
   async open(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    const token = ++this.token;
+    clearTimeout(this.hideT);
     this.seen = false;
     this.root.hidden = false;
     requestAnimationFrame(() => this.root.classList.add('on'));
@@ -104,10 +109,13 @@ export class TryOn {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     } catch {
-      this.say('to.denied');
+      if (token === this.token) this.say('to.denied');
       return;
     }
-    if (!this.running) return this.stop();
+    if (!this.running || token !== this.token) {
+      this.stream.getTracks().forEach((tr) => tr.stop());
+      return;
+    }
     this.video.srcObject = this.stream;
     await this.video.play().catch(() => undefined);
     this.layout();
@@ -127,7 +135,7 @@ export class TryOn {
         return;
       }
     }
-    if (!this.running) return;
+    if (!this.running || token !== this.token) return;
     this.say('to.find');
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -236,7 +244,10 @@ export class TryOn {
     this.stop();
     this.holder.visible = false;
     this.root.classList.remove('on');
-    setTimeout(() => (this.root.hidden = true), 400);
+    clearTimeout(this.hideT);
+    this.hideT = window.setTimeout(() => {
+      if (!this.running) this.root.hidden = true;
+    }, 400);
     this.onOpen(false);
   }
 }

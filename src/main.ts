@@ -5,6 +5,7 @@ import { byId, finishes, models, priceOf, tints, type Config, type Finish, type 
 import { applyLang, getLang, money, onLang, t, tx } from './i18n';
 import { Bag } from './bag';
 import { TryOn } from './tryon';
+import { Sound } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll(s)] as T[];
@@ -22,13 +23,32 @@ bar.style.width = '15%';
 
 // ---------- state ----------
 const def = models[0];
-const saved = JSON.parse(localStorage.getItem('ayn-cfg') || 'null') as Config | null;
-const cfg: Config = saved && models.some((m) => m.id === saved.model) ? saved : { model: def.id, finish: def.finish, tint: def.tint, engraving: '' };
+const readJSON = <T>(key: string, fallback: T): T => {
+  try {
+    return (JSON.parse(localStorage.getItem(key) || 'null') as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const saved = readJSON<Partial<Config> | null>('ayn-cfg', null);
+const cfg: Config = { model: def.id, finish: def.finish, tint: def.tint, engraving: '' };
+if (saved && models.some((m) => m.id === saved.model)) {
+  cfg.model = saved.model!;
+  if (finishes.some((f) => f.id === saved.finish)) cfg.finish = saved.finish!;
+  if (tints.some((x) => x.id === saved.tint)) cfg.tint = saved.tint!;
+  cfg.engraving = typeof saved.engraving === 'string' ? saved.engraving.slice(0, 12) : '';
+}
 {
   // #c=model.finish.tint.ENGRAVING opens a shared design
   const h = new URLSearchParams(location.hash.slice(1)).get('c');
   const [m, f, ti, ...e] = (h ?? '').split('.');
-  if (models.some((x) => x.id === m) && finishes.some((x) => x.id === f) && tints.some((x) => x.id === ti)) Object.assign(cfg, { model: m, finish: f, tint: ti, engraving: decodeURIComponent(e.join('.')).slice(0, 12) });
+  if (models.some((x) => x.id === m) && finishes.some((x) => x.id === f) && tints.some((x) => x.id === ti)) Object.assign(cfg, { model: m, finish: f, tint: ti, engraving: (() => {
+    try {
+      return decodeURIComponent(e.join('.')).slice(0, 12);
+    } catch {
+      return '';
+    }
+  })() });
 }
 const shared = location.hash.includes('c=');
 
@@ -258,7 +278,7 @@ grid.addEventListener('pointerout', (e) => {
     const loc = getLang() === 'ar' ? 'ar-JO' : 'en-GB';
     days.innerHTML = list
       .map((d, i) => {
-        const id = d.toISOString().slice(0, 10);
+        const id = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         return `<button type="button" data-d="${id}" class="${id === day ? 'on' : ''}"><small>${i === 0 ? t('r.today') : d.toLocaleDateString(loc, { weekday: 'short' })}</small>${d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })}</button>`;
       })
       .join('');
@@ -301,8 +321,13 @@ grid.addEventListener('pointerout', (e) => {
     }
     const code = 'EYE-' + Math.random().toString(36).slice(2, 6).toUpperCase();
     const loc = getLang() === 'ar' ? 'ar-JO' : 'en-GB';
-    ok.textContent = t('r.booked', { day: new Date(day).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }), time, code });
+    const [yy, mo, dd] = day.split('-').map(Number);
+    ok.textContent = t('r.booked', { day: new Date(yy, mo - 1, dd).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }), time, code });
     ($('#book') as HTMLFormElement).reset();
+    day = '';
+    time = '';
+    renderDays();
+    renderSlots();
   });
   onLang(() => {
     renderDays();
@@ -324,6 +349,14 @@ const tryOn = new TryOn(
   },
 );
 $$('.js-try').forEach((b) => b.addEventListener('click', () => tryOn.open()));
+
+// ---------- sound ----------
+const sound = new Sound();
+$('#sound').addEventListener('click', () => {
+  const on = sound.toggle();
+  $('#sound').classList.toggle('on', on);
+  $('#sound').setAttribute('aria-pressed', String(on));
+});
 
 // ---------- language ----------
 $('#lang').addEventListener('click', () => applyLang(getLang() === 'ar' ? 'en' : 'ar'));
@@ -500,6 +533,7 @@ stage.onFrame = () => {
     W.mode = 'off';
   }
   if (W.mode !== 'studio' || craft.r.bottom <= vh * 0.5 || craft.r.top > vh * 0.5) labels.forEach((l) => l.classList.remove('on'));
+  sound.update(W.mode, stage.speedNow);
   dive.style.opacity = String(diveO);
   dive.style.background = diveBg || '';
   hud.classList.toggle('on', hudOn);

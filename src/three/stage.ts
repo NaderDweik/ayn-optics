@@ -76,6 +76,7 @@ export class Stage {
 
   private setPR(pr: number): void {
     this.renderer.setPixelRatio(pr);
+    this.composer.setPixelRatio(pr);
     this.resize();
   }
   readonly light: boolean;
@@ -268,6 +269,8 @@ export class Stage {
     });
     quad.geometry.dispose();
     (quad.material as THREE.Material).dispose();
+    g.logoMat.map?.dispose();
+    g.engraveMat.map?.dispose();
     [g.frameMat, g.lensMat, g.tipMat, g.padMat, g.engraveMat, g.logoMat].forEach((m) => m.dispose());
     return cv.toDataURL('image/webp', 0.9);
   }

@@ -12,7 +12,14 @@ const FREE = 150;
 const FEE = 3;
 
 export class Bag {
-  items: Item[] = JSON.parse(localStorage.getItem('ayn-bag') || '[]');
+  items: Item[] = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('ayn-bag') || '[]');
+      return Array.isArray(v) ? v.filter((i) => i && i.cfg && typeof i.cfg.model === 'string' && i.qty > 0).map((i) => ({ ...i, cfg: { ...i.cfg, engraving: String(i.cfg.engraving ?? '') } })) : [];
+    } catch {
+      return [];
+    }
+  })();
   private imgs = new Map<string, string>();
   private el = {
     root: document.getElementById('bag')!,
@@ -49,6 +56,7 @@ export class Bag {
       this.open(false);
       this.toast(t('r.order', { code }));
     });
+    this.el.root.inert = true;
     this.render();
   }
 
@@ -56,6 +64,7 @@ export class Bag {
     this.el.root.classList.toggle('on', on);
     this.el.scrim.classList.toggle('on', on);
     this.el.root.setAttribute('aria-hidden', String(!on));
+    this.el.root.inert = !on;
     document.dispatchEvent(new CustomEvent('bag', { detail: on }));
   }
 

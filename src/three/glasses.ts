@@ -246,6 +246,9 @@ export class Glasses {
 
   build(model: Model): void {
     this.model = model;
+    this.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+    });
     this.group.clear();
     this.parts = [];
     this.temples = [];
