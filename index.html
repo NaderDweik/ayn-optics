@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AYN · Eyewear from Amman</title>
+    <meta name="description" content="AYN makes titanium and acetate sunglasses in Amman. Ride through the lens, configure your frame in 3D, engrave it, and order." />
+    <meta name="theme-color" content="#0a0909" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0909'/%3E%3Ccircle cx='21' cy='34' r='10' fill='none' stroke='%23ff3d1f' stroke-width='5'/%3E%3Ccircle cx='43' cy='34' r='10' fill='none' stroke='%23ff3d1f' stroke-width='5'/%3E%3Cpath d='M31 32q1-3 2 0' stroke='%23ff3d1f' stroke-width='4' fill='none'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Alexandria:wght@500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <div id="dive" aria-hidden="true"></div>
+
+    <div id="loader">
+      <div class="loader-mark"><span></span><span></span></div>
+      <div class="loader-word">AYN</div>
+      <div class="loader-bar"><i></i></div>
+      <div class="loader-pct" data-i18n="loading">Grinding lenses</div>
+    </div>
+
+    <header class="nav">
+      <a href="#hero" class="logo" aria-label="AYN home"><span class="logo-o"></span><span class="logo-o"></span><b>AYN</b></a>
+      <nav>
+        <a href="#ride" data-i18n="nav.ride">Ride</a>
+        <a href="#craft" data-i18n="nav.craft">Craft</a>
+        <a href="#configure" data-i18n="nav.make">Make yours</a>
+        <a href="#shop" data-i18n="nav.shop">Shop</a>
+        <a href="#visit" data-i18n="nav.visit">Eye test</a>
+      </nav>
+      <div class="nav-r">
+        <button id="lang" class="pill ghost" type="button">عربي</button>
+        <button id="bagBtn" class="pill" type="button"><span data-i18n="bag">Bag</span> <b id="bagCount">0</b></button>
+      </div>
+    </header>
+
+    <main>
+      <!-- HERO -->
+      <section id="hero" class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow" data-i18n="hero.eyebrow">Amman · Titanium · Since 2019</p>
+          <h1 class="mega" data-i18n-html="hero.title">Your<br />turn.</h1>
+          <p class="lead" data-i18n="hero.lead">Sunglasses cut from β-titanium and Italian acetate, finished by hand on Rainbow Street.</p>
+          <div class="hero-cta">
+            <a href="#configure" class="btn red" data-i18n="hero.cta">Make yours</a>
+            <a href="#ride" class="btn line"><span class="mouse"></span><span data-i18n="hero.scroll">Scroll to ride</span></a>
+          </div>
+        </div>
+        <div class="hero-now">
+          <span class="dot-live"></span>
+          <div><b id="heroName">Sahra</b> <span id="heroKind" class="muted">Titanium aviator</span></div>
+          <b id="heroPrice" class="price">JOD 240</b>
+        </div>
+        <div class="rail" id="rail" role="listbox" aria-label="Models"></div>
+        <div class="hero-finish" id="heroFinish" aria-label="Frame finish"></div>
+      </section>
+
+      <!-- RIDE -->
+      <section id="ride" class="ride">
+        <div class="sticky">
+          <div class="beat" data-at="0.16" data-to="0.36">
+            <p class="eyebrow" data-i18n="ride.b1e">You're wearing them now</p>
+            <h2 class="big" data-i18n-html="ride.b1">Ride into<br />the dusk.</h2>
+          </div>
+          <div class="beat right" data-at="0.38" data-to="0.56">
+            <p class="eyebrow" data-i18n="ride.b2e">Polarised CR-39</p>
+            <h2 class="big" data-i18n-html="ride.b2">99.9% of glare,<br />gone.</h2>
+            <p class="muted" data-i18n="ride.b2s">Look outside the lens. Then look through it.</p>
+          </div>
+          <div class="beat" data-at="0.58" data-to="0.74">
+            <p class="eyebrow" data-i18n="ride.b3e">UV400 · Category 3</p>
+            <h2 class="big" data-i18n-html="ride.b3">Built for<br />the Wadi Rum sun.</h2>
+          </div>
+          <div class="beat center" data-at="0.76" data-to="0.97">
+            <p class="eyebrow" data-i18n="ride.b4e">Try every lens, live</p>
+            <h2 class="big" data-i18n="ride.b4">Change the light.</h2>
+            <div class="tint-chips" id="rideTints"></div>
+            <p class="muted" id="rideNote"></p>
+          </div>
+          <div class="hud">
+            <div class="speedo"><b id="kmh">0</b><span>km/h</span></div>
+            <div class="hud-lens"><i id="hudSw"></i><span id="hudLens">Ember mirror</span></div>
+            <div class="hud-bar"><i id="rideBar"></i></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CRAFT (exploded) -->
+      <section id="craft" class="craft">
+        <div class="sticky">
+          <div class="craft-head">
+            <p class="eyebrow" data-i18n="craft.e">Taken apart</p>
+            <h2 class="big" data-i18n-html="craft.t">Every part,<br />on purpose.</h2>
+          </div>
+          <div class="labels" id="labels">
+            <div class="lab" data-a="lens"><b data-i18n="lab.lens">Polarised lens</b><span data-i18n="lab.lensS">CR-39, 6-base curve, 9 coating layers</span></div>
+            <div class="lab" data-a="bridge"><b data-i18n="lab.bridge">Keyhole bridge</b><span data-i18n="lab.bridgeS">Cut from one bar of β-titanium</span></div>
+            <div class="lab" data-a="hinge"><b data-i18n="lab.hinge">5-barrel hinge</b><span data-i18n="lab.hingeS">Tested to 20,000 openings</span></div>
+            <div class="lab" data-a="pads"><b data-i18n="lab.pads">Silicone pads</b><span data-i18n="lab.padsS">Medical grade, no slip in August</span></div>
+            <div class="lab" data-a="temple"><b data-i18n="lab.temple">Spring temples</b><span data-i18n="lab.templeS">Flex 12° and come back</span></div>
+          </div>
+          <div class="stats">
+            <div><b class="count" data-n="18">0</b><span data-i18n="stat.g">grams, Sahra in titanium</span></div>
+            <div><b class="count" data-n="62">0</b><span data-i18n="stat.steps">hand steps per frame</span></div>
+            <div><b class="count" data-n="400">0</b><span data-i18n="stat.uv">UV400 protection</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONFIGURATOR -->
+      <section id="configure" class="configure">
+        <div class="drag" id="drag" aria-label="Drag to rotate the frame"></div>
+        <div class="cfg-hint"><span class="hand"></span><span data-i18n="cfg.drag">Drag to rotate</span> · <button id="foldBtn" type="button" class="link" data-i18n="cfg.fold">Fold</button> · <button id="xBtn" type="button" class="link" data-i18n="cfg.x">X-ray</button></div>
+        <aside class="panel" id="panel">
+          <p class="eyebrow" data-i18n="cfg.e">Make yours</p>
+          <div class="panel-top">
+            <h2 id="cfgName">Sahra</h2>
+            <b id="cfgPrice" class="price">JOD 240</b>
+          </div>
+          <p class="muted" id="cfgKind">Titanium aviator</p>
+          <div class="group">
+            <label data-i18n="cfg.model">Model</label>
+            <div class="chips" id="cfgModels"></div>
+          </div>
+          <div class="group">
+            <label><span data-i18n="cfg.frame">Frame</span> · <span id="finishName" class="muted"></span></label>
+            <div class="swatches" id="cfgFinish"></div>
+          </div>
+          <div class="group">
+            <label><span data-i18n="cfg.lens">Lens</span> · <span id="tintName" class="muted"></span></label>
+            <div class="swatches" id="cfgTint"></div>
+          </div>
+          <div class="group">
+            <label for="engrave"><span data-i18n="cfg.engrave">Engraving</span> <span class="muted">+JOD 15</span></label>
+            <input id="engrave" maxlength="12" autocomplete="off" placeholder="N · A" />
+            <small class="muted" data-i18n="cfg.engraveS">Laser-cut inside the left temple. Up to 12 letters.</small>
+          </div>
+          <div class="row">
+            <button class="btn red wide" id="addBag" type="button"><span data-i18n="cfg.add">Add to bag</span> · <span id="addPrice">JOD 240</span></button>
+          </div>
+          <p class="fine" data-i18n="cfg.fine">Free delivery in Jordan over JOD 150 · 30-day returns · 2-year warranty</p>
+        </aside>
+      </section>
+
+      <!-- SHOP -->
+      <section id="shop" class="shop">
+        <div class="shop-head">
+          <h2 class="huge"><span data-i18n="shop.t">Sunglasses</span><sup id="shopN">8</sup></h2>
+          <div class="filters" id="filters">
+            <button class="on" data-f="all" data-i18n="f.all">All</button>
+            <button data-f="metal" data-i18n="f.metal">Titanium</button>
+            <button data-f="acetate" data-i18n="f.acetate">Acetate</button>
+            <button data-f="sport" data-i18n="f.sport">Wrap</button>
+          </div>
+        </div>
+        <div class="grid" id="grid"></div>
+      </section>
+
+      <!-- VISIT / EYE TEST -->
+      <section id="visit" class="visit">
+        <div class="visit-copy">
+          <p class="eyebrow" data-i18n="visit.e">The studio</p>
+          <h2 class="big" data-i18n-html="visit.t">Free eye test.<br />Rainbow Street.</h2>
+          <p class="lead" data-i18n="visit.l">20 minutes with our optometrist, then try every frame in titanium and acetate. Prescription lenses made in 48 hours.</p>
+          <ul class="facts">
+            <li><b data-i18n="visit.addrT">Address</b><span data-i18n="visit.addr">Rainbow St. 41, Jabal Amman</span></li>
+            <li><b data-i18n="visit.hoursT">Hours</b><span data-i18n="visit.hours">Sat–Thu 11:00–21:00</span></li>
+            <li><b data-i18n="visit.phoneT">Phone</b><span dir="ltr">+962 6 461 0041</span></li>
+          </ul>
+        </div>
+        <form class="book" id="book">
+          <h3 data-i18n="book.t">Book a slot</h3>
+          <div class="days" id="days"></div>
+          <div class="slots" id="slots"></div>
+          <input name="name" required autocomplete="name" data-i18n-ph="book.name" placeholder="Your name" />
+          <input name="phone" required inputmode="tel" autocomplete="tel" data-i18n-ph="book.phone" placeholder="Mobile (07…)" pattern="^(\+?962|0)?7[789]\d{7}$" />
+          <button class="btn red wide" type="submit" data-i18n="book.go">Book my eye test</button>
+          <p class="book-ok" id="bookOk" hidden></p>
+        </form>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="foot-big">AYN</div>
+      <div class="foot-cols">
+        <p data-i18n="foot.l">Eyewear designed and finished in Amman, Jordan.</p>
+        <p><span data-i18n="foot.made">Made by</span> <a href="https://nibnee.com" target="_blank" rel="noopener">nibnee</a> · <span data-i18n="foot.demo">a demo brand, orders are not real</span></p>
+      </div>
+    </footer>
+
+    <!-- BAG -->
+    <div class="scrim" id="scrim"></div>
+    <aside class="bag" id="bag" aria-label="Bag" aria-hidden="true">
+      <div class="bag-head"><h3 data-i18n="bag.t">Your bag</h3><button id="bagClose" class="x" type="button" aria-label="Close">×</button></div>
+      <div class="bag-items" id="bagItems"></div>
+      <div class="bag-foot">
+        <div class="ship" id="ship"></div>
+        <div class="tot"><span data-i18n="bag.total">Total</span><b id="bagTotal">JOD 0</b></div>
+        <form id="checkout" class="checkout">
+          <input name="name" required autocomplete="name" data-i18n-ph="book.name" placeholder="Your name" />
+          <input name="phone" required inputmode="tel" data-i18n-ph="book.phone" placeholder="Mobile (07…)" pattern="^(\+?962|0)?7[789]\d{7}$" />
+          <select name="city" aria-label="City">
+            <option>Amman</option><option>Irbid</option><option>Zarqa</option><option>Aqaba</option><option>Salt</option><option>Madaba</option>
+          </select>
+          <button class="btn red wide" type="submit" data-i18n="bag.go">Checkout · cash on delivery</button>
+        </form>
+      </div>
+    </aside>
+    <div class="toast" id="toast" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

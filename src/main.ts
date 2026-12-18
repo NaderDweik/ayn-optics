@@ -1,0 +1,508 @@
+import './style.css';
+import Lenis from 'lenis';
+import { Stage } from './three/stage';
+import { byId, finishes, models, priceOf, tints, type Config, type Finish, type Tint } from './data';
+import { applyLang, getLang, money, onLang, t, tx } from './i18n';
+import { Bag } from './bag';
+
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
+const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll(s)] as T[];
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (a: number, b: number, v: number) => {
+  const x = clamp((v - a) / (b - a));
+  return x * x * (3 - 2 * x);
+};
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+
+document.body.classList.add('loading');
+const bar = $('.loader-bar i');
+bar.style.width = '15%';
+
+// ---------- state ----------
+const def = models[0];
+const saved = JSON.parse(localStorage.getItem('ayn-cfg') || 'null') as Config | null;
+const cfg: Config = saved && models.some((m) => m.id === saved.model) ? saved : { model: def.id, finish: def.finish, tint: def.tint, engraving: '' };
+
+const stage = new Stage($<HTMLCanvasElement>('#gl'), cfg);
+const W = stage.want;
+let toastT = 0;
+const toast = (s: string) => {
+  const el = $('#toast');
+  el.textContent = s;
+  el.classList.add('on');
+  clearTimeout(toastT);
+  toastT = window.setTimeout(() => el.classList.remove('on'), 3200);
+};
+const bag = new Bag((c) => stage.snapshot(c, 320, 220), toast);
+
+function setConfig(p: Partial<Config>, whirl = false): void {
+  Object.assign(cfg, p);
+  stage.apply(cfg);
+  localStorage.setItem('ayn-cfg', JSON.stringify(cfg));
+  if (whirl) W.dragY += Math.PI * 2;
+  renderConfig();
+}
+
+// ---------- swatch helpers ----------
+const finishCss = (f: Finish) =>
+  f.tortoise
+    ? 'radial-gradient(circle at 30% 30%, #c77a2c, #4a210a 60%, #1f0c03)'
+    : f.crystal
+      ? 'linear-gradient(135deg, rgba(255,255,255,.75), rgba(190,220,240,.25))'
+      : f.metal > 0.5
+        ? `linear-gradient(135deg, #fff -20%, ${f.color} 45%, #000 140%)`
+        : f.color;
+const tintCss = (x: Tint) => `radial-gradient(circle at 35% 30%, #fff -30%, ${x.css} 40%, ${x.color} 100%)`;
+
+// ---------- hero ----------
+const shots = new Map<string, { a: string; b: string }>();
+const rail = $('#rail');
+rail.innerHTML = models.map((m) => `<button data-m="${m.id}" role="option" aria-label="${m.name.en}"><span>${m.name.en}</span></button>`).join('');
+rail.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  const m = byId(models, b.dataset.m!);
+  setConfig({ model: m.id, finish: m.finish, tint: m.tint }, true);
+});
+$('#heroFinish').innerHTML = finishes.map((f) => `<button class="sw" data-f="${f.id}" style="background:${finishCss(f)}" aria-label="${f.name.en}"></button>`).join('');
+$('#heroFinish').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (b) setConfig({ finish: b.dataset.f! });
+});
+
+// ---------- configurator ----------
+$('#cfgModels').innerHTML = models.map((m) => `<button data-m="${m.id}"></button>`).join('');
+$('#cfgFinish').innerHTML = finishes.map((f) => `<button class="sw" data-f="${f.id}" style="background:${finishCss(f)}"></button>`).join('');
+$('#cfgTint').innerHTML = tints.map((x) => `<button class="sw" data-t="${x.id}" style="background:${tintCss(x)}"></button>`).join('');
+$('#rideTints').innerHTML = tints.map((x) => `<button data-t="${x.id}"><i style="background:${tintCss(x)}"></i><span></span></button>`).join('');
+$('#cfgModels').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  const m = byId(models, b.dataset.m!);
+  setConfig({ model: m.id }, true);
+});
+$('#cfgFinish').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (b) setConfig({ finish: b.dataset.f! });
+});
+const tintClick = (e: Event) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (b) setConfig({ tint: b.dataset.t! });
+};
+$('#cfgTint').addEventListener('click', tintClick);
+$('#rideTints').addEventListener('click', tintClick);
+const engrave = $<HTMLInputElement>('#engrave');
+engrave.value = cfg.engraving;
+let engraveFocus = false;
+engrave.addEventListener('input', () => setConfig({ engraving: engrave.value.replace(/[^\p{L}\p{N} .·&+♥-]/gu, '') }));
+engrave.addEventListener('focus', () => (engraveFocus = true));
+engrave.addEventListener('blur', () => (engraveFocus = false));
+let folded = false;
+let xray = false;
+$('#foldBtn').addEventListener('click', () => {
+  folded = !folded;
+  $('#foldBtn').textContent = t(folded ? 'cfg.unfold' : 'cfg.fold');
+});
+$('#xBtn').addEventListener('click', () => (xray = !xray));
+$('#addBag').addEventListener('click', () => bag.add({ ...cfg }));
+
+function renderConfig(): void {
+  const m = byId(models, cfg.model);
+  const f = byId(finishes, cfg.finish);
+  const ti = byId(tints, cfg.tint);
+  const price = money(priceOf(cfg));
+  $('#heroName').textContent = tx(m.name);
+  $('#heroKind').textContent = tx(m.kind);
+  $('#heroPrice').textContent = money(m.price);
+  $('#cfgName').textContent = tx(m.name);
+  $('#cfgKind').textContent = `${tx(m.kind)} · ${m.weight} g`;
+  $('#cfgPrice').textContent = price;
+  $('#addPrice').textContent = price;
+  $('#finishName').textContent = tx(f.name);
+  $('#tintName').textContent = tx(ti.name);
+  $('#hudLens').textContent = tx(ti.name);
+  $('#hudSw').style.background = tintCss(ti);
+  $('#rideNote').textContent = tx(ti.note);
+  $$('#cfgModels button').forEach((b) => {
+    b.textContent = tx(byId(models, b.dataset.m!).name);
+    b.classList.toggle('on', b.dataset.m === m.id);
+  });
+  $$('#rail button').forEach((b) => b.classList.toggle('on', b.dataset.m === m.id));
+  $$('[data-f].sw').forEach((b) => b.classList.toggle('on', b.dataset.f === f.id));
+  $$('[data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === ti.id));
+  $$('#rideTints button').forEach((b) => (b.querySelector('span')!.textContent = tx(byId(tints, b.dataset.t!).name)));
+  $('#dive').style.setProperty('--tint', ti.css);
+}
+
+// drag to rotate
+{
+  const d = $('#drag');
+  let on = false;
+  let lx = 0;
+  let ly = 0;
+  d.addEventListener('pointerdown', (e) => {
+    on = true;
+    lx = e.clientX;
+    ly = e.clientY;
+    d.setPointerCapture(e.pointerId);
+  });
+  d.addEventListener('pointermove', (e) => {
+    if (!on) return;
+    W.dragY += (e.clientX - lx) * 0.009;
+    W.dragX = clamp(W.dragX + (e.clientY - ly) * 0.005, -0.7, 0.7);
+    lx = e.clientX;
+    ly = e.clientY;
+  });
+  const up = () => (on = false);
+  d.addEventListener('pointerup', up);
+  d.addEventListener('pointercancel', up);
+}
+
+// ---------- shop ----------
+const grid = $('#grid');
+const kindOf = (id: string) => {
+  const m = byId(models, id);
+  return m.browBar || m.wrap > 0.3 ? 'sport' : m.acetate ? 'acetate' : 'metal';
+};
+function renderGrid(): void {
+  grid.innerHTML = models
+    .map((m) => {
+      const s = shots.get(m.id);
+      const glow = byId(tints, m.tint).css;
+      return `<article class="card" data-m="${m.id}" data-k="${kindOf(m.id)}">
+        <div class="card-img"><div class="glow" style="background:${glow}"></div>${s ? `<img class="a" src="${s.a}" alt="${m.name.en}" loading="lazy"><img class="b" src="${s.b || s.a}" alt="" loading="lazy">` : '<div class="skel"></div>'}</div>
+        <div class="card-info"><div><h3>${tx(m.name)}</h3><p>${tx(m.kind)}</p>
+        <div class="card-act"><button data-act="c">${t('r.custom')}</button><button class="q" data-act="q">${t('r.quick')}</button></div></div>
+        <b class="price">${money(m.price)}</b></div></article>`;
+    })
+    .join('');
+  filterGrid();
+}
+let filter = 'all';
+function filterGrid(): void {
+  let n = 0;
+  $$('.card').forEach((c) => {
+    const hide = filter !== 'all' && c.dataset.k !== filter;
+    c.classList.toggle('hidden', hide);
+    if (!hide) n++;
+  });
+  $('#shopN').textContent = String(n);
+}
+$('#filters').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  filter = b.dataset.f!;
+  $$('#filters button').forEach((x) => x.classList.toggle('on', x === b));
+  filterGrid();
+});
+grid.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+  const card = (e.target as HTMLElement).closest<HTMLElement>('.card');
+  if (!card) return;
+  const m = byId(models, card.dataset.m!);
+  if (b?.dataset.act === 'q') {
+    bag.add({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' });
+    return;
+  }
+  setConfig({ model: m.id, finish: m.finish, tint: m.tint }, true);
+  lenis.scrollTo('#configure', { duration: 1.6 });
+});
+grid.addEventListener('pointermove', (e) => {
+  const c = (e.target as HTMLElement).closest<HTMLElement>('.card');
+  if (!c) return;
+  const r = c.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5;
+  const y = (e.clientY - r.top) / r.height - 0.5;
+  c.style.transform = `perspective(900px) rotateX(${-y * 6}deg) rotateY(${x * 8}deg) translateY(-4px)`;
+});
+grid.addEventListener('pointerout', (e) => {
+  const c = (e.target as HTMLElement).closest<HTMLElement>('.card');
+  if (c && !c.contains(e.relatedTarget as Node)) c.style.transform = '';
+});
+
+// ---------- eye test booking ----------
+{
+  const days = $('#days');
+  const slots = $('#slots');
+  let day = '';
+  let time = '';
+  const list: Date[] = [];
+  for (let i = 0; list.length < 6; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    if (d.getDay() !== 5) list.push(d); // closed on Friday
+  }
+  const seed = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+  const renderDays = () => {
+    const loc = getLang() === 'ar' ? 'ar-JO' : 'en-GB';
+    days.innerHTML = list
+      .map((d, i) => {
+        const id = d.toISOString().slice(0, 10);
+        return `<button type="button" data-d="${id}" class="${id === day ? 'on' : ''}"><small>${i === 0 ? t('r.today') : d.toLocaleDateString(loc, { weekday: 'short' })}</small>${d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })}</button>`;
+      })
+      .join('');
+  };
+  const renderSlots = () => {
+    if (!day) {
+      slots.innerHTML = '';
+      return;
+    }
+    const out: string[] = [];
+    for (let h = 11; h < 21; h++)
+      for (const mm of ['00', '30']) {
+        const s = `${h}:${mm}`;
+        const full = (seed(day + s) % 10) < 3;
+        out.push(`<button type="button" data-t="${s}" ${full ? 'disabled' : ''} class="${s === time ? 'on' : ''}">${s}</button>`);
+      }
+    slots.innerHTML = out.join('');
+  };
+  days.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    day = b.dataset.d!;
+    time = '';
+    renderDays();
+    renderSlots();
+  });
+  slots.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b || b.disabled) return;
+    time = b.dataset.t!;
+    renderSlots();
+  });
+  $('#book').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ok = $('#bookOk');
+    ok.hidden = false;
+    if (!day || !time) {
+      ok.textContent = t('r.pick');
+      return;
+    }
+    const code = 'EYE-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    const loc = getLang() === 'ar' ? 'ar-JO' : 'en-GB';
+    ok.textContent = t('r.booked', { day: new Date(day).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }), time, code });
+    ($('#book') as HTMLFormElement).reset();
+  });
+  onLang(() => {
+    renderDays();
+    renderSlots();
+  });
+  renderDays();
+}
+
+// ---------- language ----------
+$('#lang').addEventListener('click', () => applyLang(getLang() === 'ar' ? 'en' : 'ar'));
+onLang(() => {
+  renderConfig();
+  renderGrid();
+  bag.render();
+  $('#foldBtn').textContent = t(folded ? 'cfg.unfold' : 'cfg.fold');
+});
+
+// ---------- scroll + director ----------
+const lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9 });
+let vel = 0;
+lenis.on('scroll', (l: Lenis) => (vel = l.velocity));
+$$<HTMLAnchorElement>('a[href^="#"]').forEach((a) =>
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    lenis.scrollTo(a.getAttribute('href')!, { duration: 1.8 });
+  }),
+);
+document.addEventListener('bag', (e) => ((e as CustomEvent).detail ? lenis.stop() : lenis.start()));
+
+const sec = {
+  hero: $('#hero'),
+  ride: $('#ride'),
+  craft: $('#craft'),
+  conf: $('#configure'),
+  shop: $('#shop'),
+};
+const beats = $$('.beat');
+const labels = $$('.lab');
+const dive = $('#dive');
+const hud = $('.hud');
+const nav = $('.nav');
+let counted = false;
+let lastY = 0;
+const DIVE = 0.13;
+
+const prog = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect();
+  return { r, p: clamp(-r.top / Math.max(1, r.height - innerHeight)) };
+};
+
+function heroState(mobile: boolean, sx: number): void {
+  W.mode = 'studio';
+  W.shiftX = mobile ? 0 : 0.2 * sx;
+  W.shiftY = mobile ? 0.27 : 0.02;
+  W.dist = mobile ? 7.2 : 4.4;
+  W.rotY = -0.55 * sx;
+  W.rotX = 0.1;
+  W.explode = 0;
+  W.fold = 0;
+  W.parallax = 1;
+  W.sun = 1;
+  W.spin = 0;
+  W.engraveView = 0;
+  W.offX = 0;
+  W.offY = 0;
+}
+
+stage.onFrame = () => {
+  lenis.raf(performance.now());
+  const vh = innerHeight;
+  const mobile = innerWidth <= 820;
+  const sx = getLang() === 'ar' ? -1 : 1;
+  const ride = prog(sec.ride);
+  const craft = prog(sec.craft);
+  const conf = sec.conf.getBoundingClientRect();
+  const shopTop = sec.shop.getBoundingClientRect().top;
+  stage.snap = false;
+  let diveO = 0;
+  let diveBg = '';
+  let hudOn = false;
+
+  // nav
+  const y = scrollY;
+  nav.classList.toggle('solid', y > 40);
+  nav.classList.toggle('hide', y > lastY + 2 && y > 400 && Math.abs(vel) > 2);
+  if (y < lastY - 2) nav.classList.remove('hide');
+  lastY = y;
+
+  if (ride.r.top > 0) {
+    heroState(mobile, sx);
+  } else if (ride.r.bottom > vh * 0.5) {
+    const p = ride.p;
+    if (p < DIVE) {
+      // dive into the right lens
+      heroState(mobile, sx);
+      const q = ease(p / DIVE);
+      const m = byId(models, cfg.model);
+      const cx = m.bridge / 2 + m.lens.w + m.rim * 1.2;
+      W.dist = lerp(mobile ? 7.2 : 4.4, 0.3, q);
+      W.offX = -cx * q * sx;
+      W.offY = 0;
+      W.rotY = lerp(-0.55 * sx, 0, q);
+      W.rotX = lerp(0.1, 0, q);
+      W.shiftX = lerp(W.shiftX, 0, q);
+      W.shiftY = lerp(W.shiftY, 0, q);
+      W.sun = 1 - q;
+      W.parallax = 1 - q;
+      stage.snap = p > 0.002;
+      diveO = smooth(0.5, 1, p / DIVE);
+    } else {
+      W.mode = 'ride';
+      hudOn = true;
+      const q = (p - DIVE) / (1 - DIVE);
+      W.speed = 14 + Math.min(Math.abs(vel) * 1.4, 46) + q * 10;
+      diveO = 1 - smooth(DIVE, DIVE + 0.05, p);
+      if (p > 0.95) {
+        diveO = smooth(0.95, 0.995, p);
+        diveBg = '#0a0909';
+      }
+      $('#rideBar').style.width = `${q * 100}%`;
+      $('#kmh').textContent = String(Math.round(stage.speedNow * 3.6));
+    }
+    for (const b of beats) {
+      const at = Number(b.dataset.at);
+      const to = Number(b.dataset.to);
+      const o = smooth(at, at + 0.04, p) * (1 - smooth(to - 0.04, to, p));
+      b.style.opacity = String(o);
+      b.style.translate = `0 ${(1 - o) * 30}px`;
+      b.classList.toggle('live', o > 0.5);
+    }
+  } else if (craft.r.bottom > vh * 0.5) {
+    const p = craft.p;
+    W.mode = 'studio';
+    W.shiftX = 0;
+    W.shiftY = mobile ? 0.02 : -0.02;
+    W.dist = mobile ? 9.5 : 4.9;
+    W.rotY = lerp(-0.9, 0.9, p) * sx;
+    W.rotX = 0.32;
+    W.explode = smooth(0.1, 0.42, p) * (1 - smooth(0.82, 0.96, p));
+    W.fold = 0;
+    W.sun = 0;
+    W.parallax = 0.35;
+    W.engraveView = 0;
+    W.offX = 0;
+    W.offY = 0;
+    const show = stage.explodeNow > 0.55;
+    for (const l of labels) {
+      const pt = stage.project(l.dataset.a!);
+      l.classList.toggle('on', show && pt.ok);
+      const off = mobile ? 10 : 26;
+      l.style.transform = `translate(${pt.x + (sx > 0 ? off : -off - l.offsetWidth)}px, ${pt.y - 8}px)`;
+    }
+    if (!counted && p > 0.3) {
+      counted = true;
+      $$('.count').forEach((c) => {
+        const n = Number(c.dataset.n);
+        const t0 = performance.now();
+        const tick = () => {
+          const k = clamp((performance.now() - t0) / 1400);
+          c.textContent = String(Math.round(n * (1 - (1 - k) ** 3)));
+          if (k < 1) requestAnimationFrame(tick);
+        };
+        tick();
+      });
+    }
+  } else if (shopTop > 0) {
+    W.mode = 'studio';
+    W.shiftX = mobile ? 0 : -0.17 * sx;
+    W.shiftY = mobile ? 0.25 : 0;
+    W.dist = mobile ? 6 : 4.3;
+    W.rotY = -0.5 * sx;
+    W.rotX = 0.12;
+    W.explode = xray ? 0.55 : 0;
+    W.fold = folded ? 1 : 0;
+    W.sun = 0.35;
+    W.parallax = 0.25;
+    W.engraveView = engraveFocus || (cfg.engraving && conf.top < vh * 0.3 && document.activeElement === engrave) ? 1 : 0;
+    W.offX = 0;
+    W.offY = 0;
+  } else {
+    W.mode = 'off';
+  }
+  if (W.mode !== 'studio' || craft.r.bottom <= vh * 0.5 || craft.r.top > vh * 0.5) labels.forEach((l) => l.classList.remove('on'));
+  dive.style.opacity = String(diveO);
+  dive.style.background = diveBg || '';
+  hud.classList.toggle('on', hudOn);
+};
+
+// ---------- boot ----------
+applyLang();
+renderConfig();
+renderGrid();
+stage.start();
+bar.style.width = '35%';
+
+const boot = async () => {
+  await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]);
+  // render the product shots for the rail + shop
+  for (let i = 0; i < models.length; i++) {
+    const m = models[i];
+    const c = { model: m.id, finish: m.finish, tint: m.tint, engraving: '' };
+    shots.set(m.id, { a: stage.snapshot(c, 640, 440, -0.55), b: '' });
+    const btn = rail.querySelector<HTMLButtonElement>(`[data-m="${m.id}"]`)!;
+    btn.insertAdjacentHTML('afterbegin', `<img src="${shots.get(m.id)!.a}" alt="">`);
+    bar.style.width = `${35 + ((i + 1) / models.length) * 60}%`;
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  renderGrid();
+  bag.render();
+  bar.style.width = '100%';
+  await new Promise((r) => setTimeout(r, 350));
+  $('#loader').classList.add('done');
+  document.body.classList.remove('loading');
+  // second angle for hover, when the browser is idle
+  for (const m of models) {
+    await new Promise((r) => setTimeout(r, 120));
+    const s = shots.get(m.id)!;
+    s.b = stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 640, 440, 0.6);
+    const img = grid.querySelector<HTMLImageElement>(`.card[data-m="${m.id}"] img.b`);
+    if (img) img.src = s.b;
+  }
+};
+boot();

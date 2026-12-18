@@ -1,0 +1,106 @@
+// Bag: saved on the device, thumbnails re-rendered from the config (so storage stays tiny).
+import { byId, finishes, models, priceOf, tints, type Config } from './data';
+import { money, t, tx } from './i18n';
+
+interface Item {
+  key: string;
+  cfg: Config;
+  qty: number;
+}
+
+const FREE = 150;
+const FEE = 3;
+
+export class Bag {
+  items: Item[] = JSON.parse(localStorage.getItem('ayn-bag') || '[]');
+  private imgs = new Map<string, string>();
+  private el = {
+    root: document.getElementById('bag')!,
+    scrim: document.getElementById('scrim')!,
+    list: document.getElementById('bagItems')!,
+    total: document.getElementById('bagTotal')!,
+    count: document.getElementById('bagCount')!,
+    ship: document.getElementById('ship')!,
+    form: document.getElementById('checkout') as HTMLFormElement,
+  };
+
+  constructor(private shot: (c: Config) => string, private toast: (s: string) => void) {
+    document.getElementById('bagBtn')!.addEventListener('click', () => this.open(true));
+    document.getElementById('bagClose')!.addEventListener('click', () => this.open(false));
+    this.el.scrim.addEventListener('click', () => this.open(false));
+    addEventListener('keydown', (e) => e.key === 'Escape' && this.open(false));
+    this.el.list.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-k]');
+      if (!b) return;
+      const it = this.items.find((i) => i.key === b.dataset.k);
+      if (!it) return;
+      const d = Number(b.dataset.d);
+      it.qty += d;
+      if (d === 0 || it.qty <= 0) this.items = this.items.filter((i) => i !== it);
+      this.save();
+    });
+    this.el.form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!this.items.length) return;
+      const code = 'AYN-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+      this.items = [];
+      this.save();
+      this.el.form.reset();
+      this.open(false);
+      this.toast(t('r.order', { code }));
+    });
+    this.render();
+  }
+
+  open(on: boolean): void {
+    this.el.root.classList.toggle('on', on);
+    this.el.scrim.classList.toggle('on', on);
+    this.el.root.setAttribute('aria-hidden', String(!on));
+    document.dispatchEvent(new CustomEvent('bag', { detail: on }));
+  }
+
+  add(cfg: Config): void {
+    const key = [cfg.model, cfg.finish, cfg.tint, cfg.engraving.trim().toUpperCase()].join('|');
+    const hit = this.items.find((i) => i.key === key);
+    if (hit) hit.qty++;
+    else this.items.push({ key, cfg: { ...cfg, engraving: cfg.engraving.trim().toUpperCase() }, qty: 1 });
+    this.save();
+    this.el.count.classList.remove('bump');
+    void this.el.count.offsetWidth;
+    this.el.count.classList.add('bump');
+    this.toast(`${t('r.added')} · ${tx(byId(models, cfg.model).name)}`);
+  }
+
+  private save(): void {
+    localStorage.setItem('ayn-bag', JSON.stringify(this.items));
+    this.render();
+  }
+
+  render(): void {
+    const n = this.items.reduce((a, i) => a + i.qty, 0);
+    const sum = this.items.reduce((a, i) => a + priceOf(i.cfg) * i.qty, 0);
+    this.el.count.textContent = String(n);
+    const fee = sum >= FREE || !sum ? 0 : FEE;
+    this.el.total.textContent = money(sum + fee);
+    const pct = Math.min(100, (sum / FREE) * 100);
+    this.el.ship.innerHTML = `${sum >= FREE ? t('r.free') : t('r.away', { n: money(FREE - sum) })}<i><b style="width:${pct}%"></b></i>`;
+    if (!this.items.length) {
+      this.el.list.innerHTML = `<p class="empty">${t('r.empty')}</p>`;
+      return;
+    }
+    this.el.list.innerHTML = this.items
+      .map((i) => {
+        let img = this.imgs.get(i.key);
+        if (!img) {
+          img = this.shot(i.cfg);
+          this.imgs.set(i.key, img);
+        }
+        const m = byId(models, i.cfg.model);
+        const eng = i.cfg.engraving ? `<br>${t('r.engr')}: “${i.cfg.engraving}”` : '';
+        return `<div class="bi"><img src="${img}" alt=""><div><h4>${tx(m.name)}</h4><p>${tx(byId(finishes, i.cfg.finish).name)} · ${tx(byId(tints, i.cfg.tint).name)}${eng}</p>
+          <div class="qty"><button data-k="${i.key}" data-d="-1" aria-label="-">−</button><b>${i.qty}</b><button data-k="${i.key}" data-d="1" aria-label="+">+</button></div></div>
+          <div class="bi-r"><b class="price">${money(priceOf(i.cfg) * i.qty)}</b><button class="rm" data-k="${i.key}" data-d="0">${t('r.remove')}</button></div></div>`;
+      })
+      .join('');
+  }
+}
