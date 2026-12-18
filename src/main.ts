@@ -636,6 +636,28 @@ const route = () => {
 };
 addEventListener('hashchange', route);
 
+// ---------- offline + structured data ----------
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+    navigator.serviceWorker.ready.then((r) => {
+      const urls = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin));
+      r.active?.postMessage({ cache: [location.href.split('#')[0], ...urls] });
+    });
+  });
+{
+  const ld = document.createElement('script');
+  ld.type = 'application/ld+json';
+  ld.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Store', name: 'AYN', address: { '@type': 'PostalAddress', streetAddress: 'Rainbow St. 41', addressLocality: 'Amman', addressCountry: 'JO' }, telephone: '+962 6 461 0041', openingHours: 'Sa-Th 11:00-21:00' },
+      ...models.map((m) => ({ '@type': 'Product', name: `AYN ${m.name.en}`, description: `${m.kind.en}, ${m.weight} g`, brand: { '@type': 'Brand', name: 'AYN' }, offers: { '@type': 'Offer', price: m.price, priceCurrency: 'JOD', availability: 'https://schema.org/InStock' } })),
+    ],
+  });
+  document.head.appendChild(ld);
+}
+
 // ---------- boot ----------
 applyLang();
 renderConfig();
