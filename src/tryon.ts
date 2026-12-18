@@ -15,6 +15,7 @@ export class TryOn {
   private video = this.root.querySelector('video')!;
   private canvas = this.root.querySelector('canvas')!;
   private status = this.root.querySelector<HTMLElement>('.to-status')!;
+  private fit = this.root.querySelector<HTMLElement>('.to-fit')!;
   private renderer?: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 0.5, -0.5, 0.1, 50);
@@ -30,6 +31,8 @@ export class TryOn {
   private scl = 0;
   private miss = 0;
   private hideT = 0;
+  private shape: number[][] = [];
+  private fitDone = false;
   private token = 0;
 
   constructor(
@@ -53,6 +56,13 @@ export class TryOn {
     this.holder.visible = false;
 
     this.root.querySelector('.to-close')!.addEventListener('click', () => this.close());
+    this.fit.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!b) return;
+      const m = byId(models, b.dataset.m!);
+      this.setConfig({ model: m.id, finish: m.finish, tint: m.tint });
+      this.sync();
+    });
     this.root.querySelector('.to-snap')!.addEventListener('click', () => this.snap());
     this.root.querySelector('.to-models')!.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -95,6 +105,9 @@ export class TryOn {
     const token = ++this.token;
     clearTimeout(this.hideT);
     this.seen = false;
+    this.shape = [];
+    this.fitDone = false;
+    this.fit.hidden = true;
     this.root.hidden = false;
     requestAnimationFrame(() => this.root.classList.add('on'));
     this.onOpen(true);
@@ -193,6 +206,7 @@ export class TryOn {
       this.holder.quaternion.copy(this.quat);
       this.holder.scale.setScalar(this.scl);
       this.holder.visible = true;
+      if (!this.fitDone) this.measure(P);
       if (!this.seen) this.say('');
       this.seen = true;
       this.miss = 0;
@@ -200,6 +214,26 @@ export class TryOn {
       this.holder.visible = false;
     }
     this.renderer!.render(this.scene, this.camera);
+  }
+
+  /** face proportions from landmarks, averaged, then a frame suggestion */
+  private measure(P: (i: number) => THREE.Vector3): void {
+    const d = (a: number, b: number) => {
+      const p = P(a);
+      const q = P(b);
+      return Math.hypot(p.x - q.x, p.y - q.y);
+    };
+    this.shape.push([d(234, 454), d(10, 152), d(172, 397), d(54, 284)]);
+    if (this.shape.length < 40) return;
+    this.fitDone = true;
+    const avg = [0, 1, 2, 3].map((k) => this.shape.reduce((a, s) => a + s[k], 0) / this.shape.length);
+    const [w, len, jaw, brow] = avg;
+    const r = len / w;
+    const kind = r > 1.42 ? 'long' : jaw / w > 0.86 && r < 1.3 ? 'square' : brow > jaw * 1.12 ? 'heart' : r < 1.22 ? 'round' : 'oval';
+    const pick: Record<string, string> = { long: 'jerash', square: 'qamar', heart: 'aqaba', round: 'wadi', oval: 'sahra' };
+    const m = byId(models, pick[kind]);
+    this.fit.innerHTML = `<span>${t('fit.face')}: <b>${t('fit.' + kind)}</b> · ${t('fit.pick')}: <b>${tx(m.name)}</b></span><button type="button" data-m="${m.id}">${t('fit.wear')}</button>`;
+    this.fit.hidden = false;
   }
 
   private snap(): void {

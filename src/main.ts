@@ -368,7 +368,8 @@ onLang(() => {
 });
 
 // ---------- scroll + director ----------
-const lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9 });
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lenis = new Lenis({ lerp: reduced ? 1 : 0.085, wheelMultiplier: 0.9 });
 let vel = 0;
 lenis.on('scroll', (l: Lenis) => (vel = l.velocity));
 $$<HTMLAnchorElement>('a[href^="#"]').forEach((a) =>
@@ -589,7 +590,7 @@ const boot = async () => {
   bag.render();
   bar.style.width = '100%';
   await new Promise((r) => setTimeout(r, 350));
-  stage.intro();
+  if (!reduced) stage.intro();
   $('#loader').classList.add('done');
   document.body.classList.remove('loading');
   document.body.classList.add('ready');

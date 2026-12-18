@@ -44,6 +44,15 @@ export interface Want {
 }
 
 const lerp = THREE.MathUtils.lerp;
+type RGB = [number, number, number];
+/** sun disc colours per lens tint (top, bottom) */
+const SUNS: Record<string, [RGB, RGB]> = {
+  ember: [[0.42, 0.03, 0.02], [0.62, 0.1, 0.04]],
+  ice: [[0.02, 0.1, 0.38], [0.05, 0.28, 0.6]],
+  smoke: [[0.07, 0.11, 0.07], [0.17, 0.23, 0.15]],
+  amber: [[0.42, 0.17, 0.02], [0.68, 0.34, 0.04]],
+  clear: [[0.16, 0.2, 0.28], [0.36, 0.43, 0.54]],
+};
 const damp = (a: number, b: number, k: number, dt: number) => lerp(a, b, 1 - Math.exp(-k * dt));
 
 export class Stage {
@@ -73,6 +82,7 @@ export class Stage {
   private frames = 0;
   private maxPR = 1;
   private lensOpacity = 1;
+  private sunTarget = [new THREE.Color(0.42, 0.03, 0.02), new THREE.Color(0.62, 0.1, 0.04)];
 
   private setPR(pr: number): void {
     this.renderer.setPixelRatio(pr);
@@ -129,16 +139,16 @@ export class Stage {
     this.sunMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uO: { value: 1 }, uT: { value: 0 } },
+      uniforms: { uO: { value: 1 }, uT: { value: 0 }, uC1: { value: new THREE.Color(0.42, 0.03, 0.02) }, uC2: { value: new THREE.Color(0.62, 0.1, 0.04) } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec2 vUv; uniform float uO; uniform float uT;
+      fragmentShader: `varying vec2 vUv; uniform float uO; uniform float uT; uniform vec3 uC1; uniform vec3 uC2;
         void main(){
           vec2 p = vUv*2.-1.; float r = length(p);
           float disc = smoothstep(0.52,0.5,r);
           float halo = exp(-r*r*3.2)*0.9;
-          vec3 c = mix(vec3(0.42,0.03,0.02), vec3(0.62,0.1,0.04), smoothstep(0.5,-0.5,p.y));
+          vec3 c = mix(uC1, uC2, smoothstep(0.5,-0.5,p.y));
           float lines = disc * (0.08*step(0.5, fract(p.y*14.0 - uT*0.15)) * smoothstep(0.1,-0.5,p.y));
-          vec3 col = c*disc*(0.95-lines) + vec3(0.32,0.02,0.02)*halo*(1.-disc);
+          vec3 col = c*disc*(0.95-lines) + uC1*0.75*halo*(1.-disc);
           gl_FragColor = vec4(col, (disc + halo*0.8)*uO);
         }`,
     });
@@ -178,6 +188,9 @@ export class Stage {
     this.pov.setFinish(byId(finishes, c.finish));
     this.glasses.setTint(byId(tints, c.tint));
     this.lensOpacity = this.glasses.lensMat.opacity;
+    const sun = SUNS[c.tint] ?? SUNS.ember;
+    this.sunTarget[0].setRGB(...sun[0]);
+    this.sunTarget[1].setRGB(...sun[1]);
     this.pov.setTint(byId(tints, c.tint));
     this.glasses.setEngraving(c.engraving);
   }
@@ -371,6 +384,8 @@ export class Stage {
     this.camera.setViewOffset(W, H, -c.shiftX * W, c.shiftY * H, W, H);
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = (1 - c.explode) * (1 - ev) * Math.min(1, (c.dist - 1) / 2);
     this.sunMat.uniforms.uO.value = c.sun;
+    (this.sunMat.uniforms.uC1.value as THREE.Color).lerp(this.sunTarget[0], 1 - Math.exp(-3 * dt));
+    (this.sunMat.uniforms.uC2.value as THREE.Color).lerp(this.sunTarget[1], 1 - Math.exp(-3 * dt));
     this.sunMat.uniforms.uT.value = t;
     this.sun.visible = c.sun > 0.01;
     this.renderPass.scene = this.studio;
