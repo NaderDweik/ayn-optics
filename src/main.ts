@@ -24,6 +24,13 @@ bar.style.width = '15%';
 const def = models[0];
 const saved = JSON.parse(localStorage.getItem('ayn-cfg') || 'null') as Config | null;
 const cfg: Config = saved && models.some((m) => m.id === saved.model) ? saved : { model: def.id, finish: def.finish, tint: def.tint, engraving: '' };
+{
+  // #c=model.finish.tint.ENGRAVING opens a shared design
+  const h = new URLSearchParams(location.hash.slice(1)).get('c');
+  const [m, f, ti, ...e] = (h ?? '').split('.');
+  if (models.some((x) => x.id === m) && finishes.some((x) => x.id === f) && tints.some((x) => x.id === ti)) Object.assign(cfg, { model: m, finish: f, tint: ti, engraving: decodeURIComponent(e.join('.')).slice(0, 12) });
+}
+const shared = location.hash.includes('c=');
 
 const stage = new Stage($<HTMLCanvasElement>('#gl'), cfg);
 const W = stage.want;
@@ -107,6 +114,18 @@ $('#foldBtn').addEventListener('click', () => {
 });
 $('#xBtn').addEventListener('click', () => (xray = !xray));
 $('#addBag').addEventListener('click', () => bag.add({ ...cfg }));
+$('#shareBtn').addEventListener('click', async () => {
+  const url = `${location.origin}${location.pathname}#c=${[cfg.model, cfg.finish, cfg.tint, encodeURIComponent(cfg.engraving)].join('.')}`;
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'AYN', url });
+    else {
+      await navigator.clipboard.writeText(url);
+      toast(t('r.copied'));
+    }
+  } catch {
+    /* user closed the share sheet */
+  }
+});
 
 function renderConfig(): void {
   const m = byId(models, cfg.model);
@@ -486,6 +505,33 @@ stage.onFrame = () => {
   hud.classList.toggle('on', hudOn);
 };
 
+// ---------- cursor ----------
+if (matchMedia('(pointer: fine)').matches) {
+  const cur = document.createElement('div');
+  cur.className = 'cursor';
+  cur.innerHTML = '<span></span>';
+  document.body.appendChild(cur);
+  let x = innerWidth / 2;
+  let y = innerHeight / 2;
+  let cx = x;
+  let cy = y;
+  addEventListener('pointermove', (e) => {
+    x = e.clientX;
+    y = e.clientY;
+    const el = e.target as HTMLElement;
+    cur.classList.toggle('hot', !!el.closest('a,button,input,select,.card'));
+    cur.classList.toggle('drag', !!el.closest('#drag'));
+    cur.querySelector('span')!.textContent = el.closest('#drag') ? (getLang() === 'ar' ? 'اسحب' : 'Drag') : '';
+  });
+  const loop = () => {
+    cx += (x - cx) * 0.22;
+    cy += (y - cy) * 0.22;
+    cur.style.transform = `translate(${cx}px, ${cy}px)`;
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+
 // ---------- boot ----------
 applyLang();
 renderConfig();
@@ -509,8 +555,12 @@ const boot = async () => {
   bag.render();
   bar.style.width = '100%';
   await new Promise((r) => setTimeout(r, 350));
+  stage.intro();
   $('#loader').classList.add('done');
   document.body.classList.remove('loading');
+  document.body.classList.add('ready');
+  stage.ride.addSigns();
+  if (shared) setTimeout(() => lenis.scrollTo('#configure', { duration: 2 }), 900);
   // second angle for hover, when the browser is idle
   for (const m of models) {
     await new Promise((r) => setTimeout(r, 120));

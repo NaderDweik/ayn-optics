@@ -69,6 +69,15 @@ export class Stage {
   private h = 1;
   private spinAcc = 0;
   private tmpV = new THREE.Vector3();
+  private ema = 1 / 60;
+  private frames = 0;
+  private maxPR = 1;
+  private lensOpacity = 1;
+
+  private setPR(pr: number): void {
+    this.renderer.setPixelRatio(pr);
+    this.resize();
+  }
   readonly light: boolean;
   config: Config;
   /** jump straight to `want` this frame (scroll-scrubbed moves) */
@@ -87,7 +96,8 @@ export class Stage {
     this.config = { ...config };
     this.light = matchMedia('(max-width: 820px)').matches || (navigator.hardwareConcurrency ?? 8) <= 4;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.light ? 1.5 : 1.75));
+    this.maxPR = Math.min(devicePixelRatio, this.light ? 1.5 : 1.75);
+    this.renderer.setPixelRatio(this.maxPR);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.setClearColor(0x000000, 0);
@@ -166,6 +176,7 @@ export class Stage {
     this.glasses.setFinish(byId(finishes, c.finish));
     this.pov.setFinish(byId(finishes, c.finish));
     this.glasses.setTint(byId(tints, c.tint));
+    this.lensOpacity = this.glasses.lensMat.opacity;
     this.pov.setTint(byId(tints, c.tint));
     this.glasses.setEngraving(c.engraving);
   }
@@ -271,6 +282,14 @@ export class Stage {
     return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h, ok: v.z < 1 };
   }
 
+  /** fly the product in from far away with the temples folded */
+  intro(): void {
+    this.cur.dist = 11;
+    this.cur.fold = 1;
+    this.cur.rotY = -3.4;
+    this.cur.rotX = 0.6;
+  }
+
   start(): void {
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -278,6 +297,13 @@ export class Stage {
   private frame(): void {
     this.clock.update();
     if (this.paused) return;
+    // adaptive resolution: drop pixel ratio when frames are slow
+    this.ema = this.ema * 0.95 + this.clock.getDelta() * 0.05;
+    if (++this.frames % 90 === 0) {
+      const pr = this.renderer.getPixelRatio();
+      if (this.ema > 1 / 38 && pr > 0.8) this.setPR(pr - 0.25);
+      else if (this.ema < 1 / 58 && pr < this.maxPR) this.setPR(Math.min(this.maxPR, pr + 0.25));
+    }
     const dt = Math.min(this.clock.getDelta(), 1 / 20);
     const w = this.want;
     const c = this.cur;
@@ -322,6 +348,7 @@ export class Stage {
     );
     this.pivot.position.set(c.offX, c.offY + Math.sin(t * 1.1) * 0.03 * c.parallax, 0);
     this.glasses.explode(c.explode);
+    this.glasses.lensMat.opacity = this.lensOpacity * (1 - 0.55 * c.explode);
     this.glasses.fold(c.fold);
     // when looking at the engraving, slide the temple into view
     // aim: bring the engraving plate to the pivot, then turn its face to the camera

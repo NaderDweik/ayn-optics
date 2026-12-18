@@ -83,6 +83,8 @@ const ar: Record<string, string> = {
   'to.find': 'انظر إلى الكاميرا',
   'to.denied': 'لم نتمكن من فتح الكاميرا. اسمح بها من إعدادات المتصفح وحاول مجدداً.',
   'to.fail': 'تعذّر تحميل متتبّع الوجه. تحقق من الاتصال وحاول مجدداً.',
+  'cfg.share': 'شارك التصميم',
+  'r.copied': 'نُسخ رابط تصميمك',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
@@ -101,6 +103,7 @@ const ar: Record<string, string> = {
 
 const enRuntime: Record<string, string> = {
   'cfg.fold': 'Fold',
+  'r.copied': 'Link to your design copied',
   'to.cam': 'Allow the camera to try the frame on your face…',
   'to.load': 'Loading the face tracker…',
   'to.find': 'Look at the camera',

@@ -248,6 +248,20 @@ main, .foot { position: relative; z-index: 2; }
 .toast { position: fixed; bottom: 24px; left: 50%; z-index: 90; transform: translate(-50%, calc(100% + 60px)); background: var(--ink); color: var(--bg); padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); max-width: calc(100vw - 30px); text-align: center; }
 .toast.on { transform: translate(-50%, 0); }
 
+/* ---------- intro + cursor ---------- */
+.hero-copy > * { opacity: 0; transform: translateY(40px); transition: opacity 1s, transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ready .hero-copy > * { opacity: 1; transform: none; }
+.ready .hero-copy > :nth-child(2) { transition-delay: 0.12s; }
+.ready .hero-copy > :nth-child(3) { transition-delay: 0.26s; }
+.ready .hero-copy > :nth-child(4) { transition-delay: 0.38s; }
+.hero-now, .rail, .hero-finish { opacity: 0; transition: opacity 1s 0.7s; }
+.ready .hero-now, .ready .rail, .ready .hero-finish { opacity: 1; }
+.cursor { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; mix-blend-mode: difference; }
+.cursor span { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #fff; display: grid; place-items: center; font: 600 11px var(--disp); color: #000; transition: width 0.3s, height 0.3s, left 0.3s, top 0.3s; }
+.cursor.hot span { width: 44px; height: 44px; left: -22px; top: -22px; background: rgba(255, 255, 255, 0.9); }
+.cursor.drag span { width: 70px; height: 70px; left: -35px; top: -35px; }
+@media (pointer: fine) { .drag { cursor: none; } }
+
 /* ---------- try-on ---------- */
 .cam { width: 16px; height: 12px; border: 1.5px solid currentColor; border-radius: 3px; position: relative; }
 .cam::after { content: ''; position: absolute; inset: 2px 4px; border-radius: 50%; background: var(--red); }

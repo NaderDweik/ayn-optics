@@ -190,7 +190,10 @@ export function lensMaterial(t: Tint, inside = false, m?: THREE.MeshPhysicalMate
     mat.roughness = 0.1;
     mat.opacity = t.id === 'clear' ? 0.1 : Math.min(0.82, t.opacity * 0.92);
     mat.iridescence = 0;
-    mat.envMapIntensity = 0.15;
+    mat.envMapIntensity = 0;
+    mat.clearcoat = 0;
+    mat.specularIntensity = 0;
+    mat.roughness = 1;
   } else {
     mat.color.set(t.color).lerp(new THREE.Color(t.css), t.mirror * 0.75);
     mat.metalness = t.mirror;
@@ -199,8 +202,9 @@ export function lensMaterial(t: Tint, inside = false, m?: THREE.MeshPhysicalMate
     mat.iridescence = t.mirror > 0.5 ? 0.55 : 0.1;
     mat.iridescenceIOR = 1.6;
     mat.envMapIntensity = 1.8;
+    mat.specularIntensity = 1;
   }
-  mat.clearcoat = 1;
+  if (!inside) mat.clearcoat = 1;
   mat.clearcoatRoughness = 0.02;
   mat.transparent = true;
   mat.depthWrite = false;
@@ -353,6 +357,7 @@ export class Glasses {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.05, 16), this.inside ? this.frameMat : new THREE.MeshPhysicalMaterial({ color: '#9aa0a8', metalness: 1, roughness: 0.25 }));
       barrel.position.set(hx + side * 0.012, hy, hz - endLen);
       add(barrel, new V3(side * 0.5, 0.08, -0.05));
+      end.visible = barrel.visible = !this.inside;
       if (side > 0) this.anchors.hinge = barrel;
 
       // --- temple ---
@@ -382,6 +387,7 @@ export class Glasses {
       temple.add(tAnchor);
       if (side > 0) this.anchors.temple = tAnchor;
       add(temple, new V3(side * 0.55, 0.04, -0.25));
+      temple.visible = !this.inside; // in the rider's view the temples would pass beside the camera
       this.temples.push({ obj: temple, side });
 
       // --- nose pads (wire frames) ---

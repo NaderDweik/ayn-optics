@@ -223,6 +223,43 @@ export class Ride {
     }
   }
 
+  /** neon signs on the facades (called once fonts are ready so Arabic renders properly) */
+  addSigns(): void {
+    const words: [string, string][] = [
+      ['عين', '#ff3d1f'], ['AYN', '#ff3d1f'], ['عمّان', '#3aa8ff'], ['OPEN', '#ffb02e'], ['قهوة', '#ff5fa2'],
+      ['شاورما', '#ffb02e'], ['HOTEL', '#7cf2c8'], ['صيدلية', '#55ff88'], ['كنافة', '#ff5fa2'], ['RAINBOW ST', '#3aa8ff'],
+    ];
+    words.forEach(([w, col], i) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 160;
+      const g = c.getContext('2d')!;
+      const ar = /[\u0600-\u06FF]/.test(w);
+      g.font = `700 ${ar ? 96 : 84}px ${ar ? '"Alexandria"' : '"Space Grotesk"'}, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.shadowColor = col;
+      g.shadowBlur = 24;
+      g.strokeStyle = col;
+      g.lineWidth = 6;
+      g.strokeRect(14, 14, 484, 132);
+      g.fillStyle = '#fff';
+      g.fillText(w, 256, 84);
+      g.fillStyle = col;
+      g.globalAlpha = 0.6;
+      g.fillText(w, 256, 84);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: new THREE.Color(2.2, 2.2, 2.2), side: THREE.DoubleSide, depthWrite: false });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.9), mat);
+      const left = i % 2 === 0;
+      m.position.set(left ? -13.6 : 13.6, rand(5, 14), -(i / words.length) * LOOP - rand(0, 10));
+      m.rotation.y = left ? Math.PI / 2 : -Math.PI / 2;
+      this.scene.add(m);
+      this.movers.push({ obj: m, speed: 1 });
+    });
+  }
+
   setSize(w: number, h: number): void {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
