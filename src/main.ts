@@ -609,6 +609,18 @@ if (matchMedia('(pointer: fine)').matches) {
   loop();
 }
 
+// ---------- #/routes (used by the portfolio's "inside the demo" links) ----------
+const ROUTES: Record<string, string> = { '': '#hero', ride: '#ride', craft: '#craft', make: '#configure', shop: '#shop', 'eye-test': '#visit' };
+const route = () => {
+  const m = location.hash.match(/^#\/([\w-]*)$/);
+  if (!m) return;
+  if (m[1] === 'bag') return bag.open(true);
+  bag.open(false);
+  const sel = ROUTES[m[1]];
+  if (sel) lenis.scrollTo(sel, { duration: 1.6 });
+};
+addEventListener('hashchange', route);
+
 // ---------- boot ----------
 applyLang();
 renderConfig();
@@ -639,6 +651,7 @@ const boot = async () => {
   stage.ride.addSigns();
   stage.ride.addGantries();
   if (shared) setTimeout(() => lenis.scrollTo('#configure', { duration: 2 }), 900);
+  else setTimeout(route, 700);
   // second angle for hover, when the browser is idle
   for (const m of models) {
     await new Promise((r) => setTimeout(r, 120));
