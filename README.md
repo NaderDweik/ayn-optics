@@ -11,6 +11,7 @@ An interactive 3D shop for a (fictional) sunglasses studio in Amman. Everything 
 - **Works offline and installs as an app:** a service worker keeps one cache per deploy. The page also includes Product and Store structured data.
 - **Live try-on:** your webcam and MediaPipe face landmarks put the 3D frame on your face. A hidden head shape hides the temples when you turn, it suggests a frame from your face shape, and you can save a photo. Video never leaves the device.
 - **Glare comparison:** a wipe during the ride shows the world without a lens next to the polarised view.
+- **Hold to boost:** hold click or Shift during the ride for speed, field of view and engine climb. Each lens also changes the weather (dust haze for amber, sea mist for ice).
 - **Sound:** an engine note and wind that follow your scroll speed, plus a studio drone, all made in Web Audio. Off by default.
 - **Share design:** a link that opens the exact frame, finish, lens and engraving.
 - **Shop turntables:** move across a card to spin the frame (frames are pre-rendered when the browser is idle).

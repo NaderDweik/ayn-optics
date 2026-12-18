@@ -478,13 +478,13 @@ let boosting = false;
   });
   addEventListener('pointerup', () => (boosting = false));
   addEventListener('pointercancel', () => (boosting = false));
+  // Shift, not Space: Space keeps scrolling the page for keyboard users
   addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && inRide() && !(e.target as HTMLElement).closest('input,textarea,select,button')) {
-      e.preventDefault();
-      boosting = true;
-    }
+    if (e.key === 'Shift' && inRide() && !(e.target as HTMLElement).closest('input,textarea,select')) boosting = true;
   });
-  addEventListener('keyup', (e) => e.code === 'Space' && (boosting = false));
+  addEventListener('keyup', (e) => e.key === 'Shift' && (boosting = false));
+  addEventListener('blur', () => (boosting = false));
+  document.addEventListener('visibilitychange', () => (boosting = false));
 }
 const EXIT = 0.93;
 const cmp = $('.cmp');
