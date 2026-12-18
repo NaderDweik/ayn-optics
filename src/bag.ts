@@ -36,7 +36,7 @@ export class Bag {
     document.getElementById('bagBtn')!.addEventListener('click', () => this.open(true));
     document.getElementById('bagClose')!.addEventListener('click', () => this.open(false));
     this.el.scrim.addEventListener('click', () => this.open(false));
-    addEventListener('keydown', (e) => e.key === 'Escape' && this.open(false));
+    addEventListener('keydown', (e) => e.key === 'Escape' && this.el.root.classList.contains('on') && this.open(false));
     this.el.list.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-k]');
       if (!b) return;
@@ -79,13 +79,29 @@ export class Bag {
       <button type="button" class="btn red wide">${t('o.ok')}</button></div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('on'));
+    const behind = [...document.querySelectorAll<HTMLElement>('main, .nav, .foot, .chapters')];
+    behind.forEach((b) => (b.inert = true));
+    document.dispatchEvent(new CustomEvent('bag', { detail: true }));
+    const ok = el.querySelector('button') as HTMLButtonElement;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        ok.focus();
+      }
+    };
     const close = () => {
+      removeEventListener('keydown', key);
+      behind.forEach((b) => (b.inert = false));
+      document.dispatchEvent(new CustomEvent('bag', { detail: false }));
       el.classList.remove('on');
       setTimeout(() => el.remove(), 400);
+      document.getElementById('bagBtn')?.focus();
     };
-    el.querySelector('button')!.addEventListener('click', close);
+    addEventListener('keydown', key);
+    ok.addEventListener('click', close);
     el.addEventListener('click', (e) => e.target === el && close());
-    (el.querySelector('button') as HTMLButtonElement).focus();
+    ok.focus();
   }
 
   open(on: boolean): void {

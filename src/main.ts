@@ -1,4 +1,6 @@
 import './style.css';
+
+declare const __BUILD__: string;
 import Lenis from 'lenis';
 import { Stage } from './three/stage';
 import { byId, finishes, models, priceOf, tints, type Config, type Finish, type Tint } from './data';
@@ -629,6 +631,7 @@ const ROUTES: Record<string, string> = { '': '#hero', ride: '#ride', craft: '#cr
 const route = () => {
   const m = location.hash.match(/^#\/([\w-]*)$/);
   if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
   if (m[1] === 'bag') return bag.open(true);
   bag.open(false);
   const sel = ROUTES[m[1]];
@@ -639,7 +642,7 @@ addEventListener('hashchange', route);
 // ---------- offline + structured data ----------
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
   addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+    navigator.serviceWorker.register(`./sw.js?v=${__BUILD__}`).catch(() => undefined);
     navigator.serviceWorker.ready.then((r) => {
       const urls = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin));
       r.active?.postMessage({ cache: [location.href.split('#')[0], ...urls] });
@@ -685,8 +688,12 @@ const boot = async () => {
   $('#loader').classList.add('done');
   document.body.classList.remove('loading');
   document.body.classList.add('ready');
-  stage.ride.addSigns();
-  stage.ride.addGantries();
+  Promise.all([document.fonts.load('700 120px Alexandria', 'عمّان'), document.fonts.load('600 86px "Space Grotesk"', 'AMMAN')])
+    .catch(() => undefined)
+    .then(() => {
+      stage.ride.addSigns();
+      stage.ride.addGantries();
+    });
   if (shared) setTimeout(() => lenis.scrollTo('#configure', { duration: 2 }), 900);
   else setTimeout(route, 700);
   // second angle for hover, when the browser is idle
@@ -701,7 +708,8 @@ const boot = async () => {
     for (const m of models) {
       const frames: string[] = [];
       for (let i = 0; i < SPIN; i++) {
-        await new Promise((r) => setTimeout(r, 40));
+        while (W.mode === 'ride' || document.hidden) await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => ('requestIdleCallback' in window ? requestIdleCallback(r, { timeout: 500 }) : setTimeout(r, 40)));
         frames.push(stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 560, 385, -1.2 + (1.3 * i) / (SPIN - 1)));
       }
       shots.get(m.id)!.spin = frames;
