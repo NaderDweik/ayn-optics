@@ -4,6 +4,7 @@ import { Stage } from './three/stage';
 import { byId, finishes, models, priceOf, tints, type Config, type Finish, type Tint } from './data';
 import { applyLang, getLang, money, onLang, t, tx } from './i18n';
 import { Bag } from './bag';
+import { TryOn } from './tryon';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll(s)] as T[];
@@ -290,6 +291,20 @@ grid.addEventListener('pointerout', (e) => {
   });
   renderDays();
 }
+
+// ---------- live try-on ----------
+$('.to-models').innerHTML = models.map((m) => `<button data-m="${m.id}"></button>`).join('');
+$('.to-tints').innerHTML = tints.map((x) => `<button class="sw" data-t="${x.id}" style="background:${tintCss(x)}" aria-label="${x.name.en}"></button>`).join('');
+const tryOn = new TryOn(
+  () => cfg,
+  (p) => setConfig(p),
+  (open) => {
+    stage.paused = open;
+    if (open) lenis.stop();
+    else lenis.start();
+  },
+);
+$$('.js-try').forEach((b) => b.addEventListener('click', () => tryOn.open()));
 
 // ---------- language ----------
 $('#lang').addEventListener('click', () => applyLang(getLang() === 'ar' ? 'en' : 'ar'));

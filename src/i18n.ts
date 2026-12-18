@@ -75,6 +75,14 @@ const ar: Record<string, string> = {
   'bag.t': 'سلتك',
   'bag.total': 'المجموع',
   'bag.go': 'إتمام الطلب · الدفع عند الاستلام',
+  'to.btn': 'جرّبها مباشرة',
+  'to.snap': 'احفظ الصورة',
+  'to.note': 'الكاميرا تبقى على جهازك. لا يُرفع أي شيء.',
+  'to.cam': 'اسمح بالكاميرا لتجرّب النظارة على وجهك…',
+  'to.load': 'نحمّل متتبّع الوجه…',
+  'to.find': 'انظر إلى الكاميرا',
+  'to.denied': 'لم نتمكن من فتح الكاميرا. اسمح بها من إعدادات المتصفح وحاول مجدداً.',
+  'to.fail': 'تعذّر تحميل متتبّع الوجه. تحقق من الاتصال وحاول مجدداً.',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
@@ -93,6 +101,11 @@ const ar: Record<string, string> = {
 
 const enRuntime: Record<string, string> = {
   'cfg.fold': 'Fold',
+  'to.cam': 'Allow the camera to try the frame on your face…',
+  'to.load': 'Loading the face tracker…',
+  'to.find': 'Look at the camera',
+  'to.denied': 'We could not open the camera. Allow it in your browser settings and try again.',
+  'to.fail': 'The face tracker did not load. Check your connection and try again.',
   'cfg.unfold': 'Unfold',
   'r.added': 'Added to bag',
   'r.empty': 'Your bag is empty. The right pair is waiting.',

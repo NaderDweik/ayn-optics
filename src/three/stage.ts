@@ -73,6 +73,8 @@ export class Stage {
   config: Config;
   /** jump straight to `want` this frame (scroll-scrubbed moves) */
   snap = false;
+  /** stop rendering entirely (e.g. while the try-on mirror is open) */
+  paused = false;
   get speedNow(): number {
     return this.cur.speed;
   }
@@ -275,6 +277,7 @@ export class Stage {
 
   private frame(): void {
     this.clock.update();
+    if (this.paused) return;
     const dt = Math.min(this.clock.getDelta(), 1 / 20);
     const w = this.want;
     const c = this.cur;

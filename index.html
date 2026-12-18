@@ -46,6 +46,7 @@
           <p class="lead" data-i18n="hero.lead">Sunglasses cut from β-titanium and Italian acetate, finished by hand on Rainbow Street.</p>
           <div class="hero-cta">
             <a href="#configure" class="btn red" data-i18n="hero.cta">Make yours</a>
+            <button type="button" class="btn line js-try"><span class="cam"></span><span data-i18n="to.btn">Try on, live</span></button>
             <a href="#ride" class="btn line"><span class="mouse"></span><span data-i18n="hero.scroll">Scroll to ride</span></a>
           </div>
         </div>
@@ -138,6 +139,9 @@
             <input id="engrave" maxlength="12" autocomplete="off" placeholder="N · A" />
             <small class="muted" data-i18n="cfg.engraveS">Laser-cut inside the left temple. Up to 12 letters.</small>
           </div>
+          <div class="row two">
+            <button type="button" class="btn line js-try"><span class="cam"></span><span data-i18n="to.btn">Try on, live</span></button>
+          </div>
           <div class="row">
             <button class="btn red wide" id="addBag" type="button"><span data-i18n="cfg.add">Add to bag</span> · <span id="addPrice">JOD 240</span></button>
           </div>
@@ -209,6 +213,23 @@
         </form>
       </div>
     </aside>
+    <div class="tryon" id="tryon" hidden role="dialog" aria-modal="true" aria-label="Virtual try-on">
+      <div class="to-stage">
+        <video playsinline muted></video>
+        <canvas></canvas>
+        <p class="to-status" hidden></p>
+        <div class="to-frame" aria-hidden="true"></div>
+      </div>
+      <div class="to-bar">
+        <div class="to-models chips"></div>
+        <div class="to-tints swatches"></div>
+        <div class="to-act">
+          <button type="button" class="btn red to-snap"><span data-i18n="to.snap">Save photo</span></button>
+          <button type="button" class="x to-close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <p class="to-note" data-i18n="to.note">Your camera stays on your device. Nothing is uploaded.</p>
+    </div>
     <div class="toast" id="toast" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
