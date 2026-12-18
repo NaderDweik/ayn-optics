@@ -216,6 +216,7 @@ function renderGrid(): void {
       const s = shots.get(m.id);
       const glow = byId(tints, m.tint).css;
       return `<article class="card" data-m="${m.id}" data-k="${kindOf(m.id)}">
+        <button class="heart${wish.has(m.id) ? ' on' : ''}" data-act="w" aria-pressed="${wish.has(m.id)}" aria-label="Save ${m.name.en}"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></button>
         <div class="card-img"><div class="glow" style="background:${glow}"></div>${s ? `<img class="a" src="${s.a}" alt="${m.name.en}" loading="lazy"><img class="b" src="${s.b || s.a}" alt="" loading="lazy">` : '<div class="skel"></div>'}</div>
         <div class="card-info"><div><h3>${tx(m.name)}</h3><p>${tx(m.kind)}</p>
         <div class="card-act"><button data-act="c">${t('r.custom')}</button><button class="q" data-act="q">${t('r.quick')}</button></div></div>
@@ -225,10 +226,15 @@ function renderGrid(): void {
   filterGrid();
 }
 let filter = 'all';
+const wish = new Set<string>(readJSON<string[]>('ayn-wish', []).filter((id) => models.some((m) => m.id === id)));
+const saveWish = () => {
+  localStorage.setItem('ayn-wish', JSON.stringify([...wish]));
+  $('#wishN').textContent = String(wish.size);
+};
 function filterGrid(): void {
   let n = 0;
   $$('.card').forEach((c) => {
-    const hide = filter !== 'all' && c.dataset.k !== filter;
+    const hide = filter === 'saved' ? !wish.has(c.dataset.m!) : filter !== 'all' && c.dataset.k !== filter;
     c.classList.toggle('hidden', hide);
     if (!hide) n++;
   });
@@ -246,6 +252,18 @@ grid.addEventListener('click', (e) => {
   const card = (e.target as HTMLElement).closest<HTMLElement>('.card');
   if (!card) return;
   const m = byId(models, card.dataset.m!);
+  if (b?.dataset.act === 'w') {
+    if (wish.has(m.id)) wish.delete(m.id);
+    else wish.add(m.id);
+    b.classList.toggle('on', wish.has(m.id));
+    b.setAttribute('aria-pressed', String(wish.has(m.id)));
+    b.classList.remove('pop');
+    void b.offsetWidth;
+    b.classList.add('pop');
+    saveWish();
+    if (filter === 'saved') filterGrid();
+    return;
+  }
   if (b?.dataset.act === 'q') {
     bag.add({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' });
     return;
@@ -311,6 +329,8 @@ lookTrack.addEventListener('click', (e) => {
   lenis.scrollTo('#configure', { duration: 1.4 });
 });
 renderLook();
+
+saveWish();
 
 // ---------- eye test booking ----------
 {

@@ -215,11 +215,17 @@ main, .foot { position: relative; z-index: 2; }
 .filters { display: flex; gap: 6px; flex-wrap: wrap; }
 .filters button { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; transition: all 0.2s; }
 .filters button.on { background: var(--ink); color: var(--bg); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .card { position: relative; border-radius: 24px; background: radial-gradient(120% 90% at 50% 30%, #1d1a19, #121010); border: 1px solid var(--line); overflow: hidden; transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.3s, opacity 0.4s; transform-style: preserve-3d; }
 .card:hover { border-color: rgba(255, 255, 255, 0.22); }
 .card.hidden { display: none; }
 .card-img { aspect-ratio: 16 / 11; position: relative; }
+.heart { position: absolute; top: 14px; inset-inline-end: 14px; z-index: 2; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); backdrop-filter: blur(8px); transition: border-color 0.2s; }
+.heart svg { width: 17px; height: 17px; fill: none; stroke: var(--ink); stroke-width: 1.8; transition: fill 0.2s, stroke 0.2s; }
+.heart:hover { border-color: var(--ink); }
+.heart.on svg { fill: var(--red); stroke: var(--red); }
+.heart.pop { animation: bump 0.45s; }
+.f-saved b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--red); color: #fff; font-size: 10px; margin-inline-start: 4px; }
 .card-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity 0.5s, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .card-img img.b { opacity: 0; }
 .card:hover .card-img img.a { opacity: 0; transform: scale(1.04); }
@@ -232,7 +238,8 @@ main, .foot { position: relative; z-index: 2; }
 .card-info h3 { font: 600 24px var(--disp); letter-spacing: -0.03em; }
 .card-info p { font-size: 13px; color: var(--mute); }
 .card-act { display: flex; gap: 6px; margin-top: 12px; }
-.card-act button { font-size: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); transition: all 0.2s; }
+.card-info .price { white-space: nowrap; }
+.card-act button { white-space: nowrap; font-size: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); transition: all 0.2s; }
 .card-act button:hover { border-color: var(--ink); }
 .card-act button.q { background: var(--red); border-color: var(--red); color: #fff; }
 .card .skel { position: absolute; inset: 20%; border-radius: 50%; background: linear-gradient(90deg, #1a1717, #262222, #1a1717); background-size: 200% 100%; animation: sk 1.2s infinite; filter: blur(30px); }

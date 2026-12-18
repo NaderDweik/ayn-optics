@@ -111,6 +111,7 @@ const ar: Record<string, string> = {
   'look.e': 'المجموعة',
   'look.cta': 'صمّمها',
   'ride.hold': 'اضغط مطوّلاً للتسارع',
+  'f.saved': 'المحفوظة',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
