@@ -280,6 +280,38 @@ grid.addEventListener('pointerout', (e) => {
   }
 });
 
+// ---------- lookbook ----------
+const LOOK: { id: string; line: { en: string; ar: string } }[] = [
+  { id: 'sahra', line: { en: 'Gold at golden hour.', ar: 'ذهب في ساعة الذهب.' } },
+  { id: 'petra', line: { en: 'Carved like the rose city.', ar: 'منحوتة مثل المدينة الوردية.' } },
+  { id: 'rum', line: { en: 'A visor for the desert wind.', ar: 'درع لرياح الصحراء.' } },
+  { id: 'qamar', line: { en: 'Round as a full moon over Amman.', ar: 'مستديرة كبدر فوق عمّان.' } },
+  { id: 'jerash', line: { en: 'Clear as Roman marble.', ar: 'صافية كرخام جرش الروماني.' } },
+];
+const lookShots = new Map<string, string>();
+const lookTrack = $('#lookTrack');
+function renderLook(): void {
+  lookTrack.innerHTML = LOOK.map(({ id, line }, i) => {
+    const m = byId(models, id);
+    const ti = byId(tints, m.tint);
+    const img = lookShots.get(id);
+    return `<article class="lp" style="--c:${ti.css}">
+      <b class="lp-name" aria-hidden="true">${m.name.en}</b>
+      ${img ? `<img src="${img}" alt="${m.name.en}" loading="lazy">` : ''}
+      <div class="lp-copy"><span class="lp-n">0${i + 1} / 0${LOOK.length}</span><h3>${tx(m.name)}</h3><p>${tx(line)}</p>
+      <p class="muted">${tx(m.kind)} · ${tx(byId(finishes, m.finish).name)} · ${tx(ti.name)}</p>
+      <button type="button" class="btn red" data-m="${id}">${t('look.cta')} · ${money(m.price)}</button></div></article>`;
+  }).join('');
+}
+lookTrack.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-m]');
+  if (!b) return;
+  const m = byId(models, b.dataset.m!);
+  setConfig({ model: m.id, finish: m.finish, tint: m.tint }, true);
+  lenis.scrollTo('#configure', { duration: 1.4 });
+});
+renderLook();
+
 // ---------- eye test booking ----------
 {
   const days = $('#days');
@@ -381,6 +413,7 @@ $('#lang').addEventListener('click', () => applyLang(getLang() === 'ar' ? 'en' :
 onLang(() => {
   renderConfig();
   renderGrid();
+  renderLook();
   bag.render();
   $('#foldBtn').textContent = t(folded ? 'cfg.unfold' : 'cfg.fold');
 });
@@ -404,6 +437,7 @@ const sec = {
   craft: $('#craft'),
   conf: $('#configure'),
   shop: $('#shop'),
+  look: $('#look'),
 };
 const beats = $$('.beat');
 const labels = $$('.lab');
@@ -449,6 +483,18 @@ stage.onFrame = () => {
   const craft = prog(sec.craft);
   const conf = sec.conf.getBoundingClientRect();
   const shopTop = sec.shop.getBoundingClientRect().top;
+  const look = prog(sec.look);
+  const lookR = look.r;
+  if (lookR.top < vh && lookR.bottom > 0) {
+    const n = LOOK.length - 1;
+    const x = look.p * n;
+    lookTrack.style.transform = `translate3d(${-sx * x * 100}vw,0,0)`;
+    $('#lookBar').style.width = `${look.p * 100}%`;
+    lookTrack.querySelectorAll<HTMLElement>('.lp').forEach((el, i) => {
+      const d = i - x;
+      el.style.setProperty('--d', d.toFixed(3));
+    });
+  }
   stage.snap = false;
   let diveO = 0;
   let diveBg = '';
@@ -526,7 +572,7 @@ stage.onFrame = () => {
       b.style.translate = `0 ${(1 - o) * 30}px`;
       b.classList.toggle('live', o > 0.5);
     }
-  } else if (craft.r.bottom > vh * 0.5) {
+  } else if (lookR.top > 0) {
     const p = craft.p;
     W.mode = 'studio';
     W.shiftX = 0;
@@ -561,6 +607,8 @@ stage.onFrame = () => {
         tick();
       });
     }
+  } else if (lookR.bottom > vh * 0.5) {
+    W.mode = 'off';
   } else if (shopTop > 0) {
     W.mode = 'studio';
     W.shiftX = mobile ? 0 : -0.17 * sx;
@@ -578,7 +626,7 @@ stage.onFrame = () => {
   } else {
     W.mode = 'off';
   }
-  if (W.mode !== 'studio' || craft.r.bottom <= vh * 0.5 || craft.r.top > vh * 0.5) labels.forEach((l) => l.classList.remove('on'));
+  if (W.mode !== 'studio' || craft.r.bottom <= vh * 0.3 || craft.r.top > vh * 0.5) labels.forEach((l) => l.classList.remove('on'));
   sound.update(W.mode, stage.speedNow);
   dive.style.opacity = String(diveO);
   dive.style.background = diveBg || '';
@@ -586,7 +634,7 @@ stage.onFrame = () => {
   cmp.classList.toggle('on', cmpOn);
   // chapter index
   const visit = $('#visit').getBoundingClientRect();
-  const ch = ride.r.top > 0 ? 'hero' : ride.r.bottom > vh * 0.5 ? 'ride' : craft.r.bottom > vh * 0.5 ? 'craft' : shopTop > vh * 0.5 ? 'conf' : visit.top > vh * 0.5 ? 'shop' : 'visit';
+  const ch = ride.r.top > 0 ? 'hero' : ride.r.bottom > vh * 0.5 ? 'ride' : lookR.top > vh * 0.5 ? 'craft' : shopTop > vh * 0.5 ? 'conf' : visit.top > vh * 0.5 ? 'shop' : 'visit';
   if (ch !== lastCh) {
     lastCh = ch;
     chapters.forEach((a) => a.classList.toggle('on', a.dataset.c === ch));
@@ -696,6 +744,12 @@ const boot = async () => {
     });
   if (shared) setTimeout(() => lenis.scrollTo('#configure', { duration: 2 }), 900);
   else setTimeout(route, 700);
+  for (const { id } of LOOK) {
+    await new Promise((r) => setTimeout(r, 60));
+    const m = byId(models, id);
+    lookShots.set(id, stage.snapshot({ model: id, finish: m.finish, tint: m.tint, engraving: '' }, 1280, 760, -0.5));
+  }
+  renderLook();
   // second angle for hover, when the browser is idle
   for (const m of models) {
     await new Promise((r) => setTimeout(r, 120));

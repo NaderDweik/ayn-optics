@@ -108,6 +108,8 @@ const ar: Record<string, string> = {
   'city.aqaba': 'العقبة',
   'city.salt': 'السلط',
   'city.madaba': 'مادبا',
+  'look.e': 'المجموعة',
+  'look.cta': 'صمّمها',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
@@ -126,6 +128,7 @@ const ar: Record<string, string> = {
 
 const enRuntime: Record<string, string> = {
   'cfg.fold': 'Fold',
+  'look.cta': 'Make yours',
   'bag.total': 'Total',
   'o.e': 'Order placed',
   'o.t': 'Thank you {name}, your frames are being prepared.',
