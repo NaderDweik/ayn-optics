@@ -339,9 +339,10 @@ export class Ride {
     // head look + subtle road vibration
     const cam = this.camera;
     const vib = Math.min(speed / 40, 1);
+    const rush = Math.max(0, (speed - 60) / 50);
     cam.position.y = 1.25 + Math.sin(this.time * 31) * 0.004 * vib;
     cam.rotation.set(my * 0.12 + Math.sin(this.time * 23) * 0.0015 * vib, -mx * 0.22, lean, 'YXZ');
-    cam.fov = 58 + vib * 10;
+    cam.fov = 58 + vib * 10 + rush * 14;
     cam.updateProjectionMatrix();
   }
 }

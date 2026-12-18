@@ -110,6 +110,7 @@ const ar: Record<string, string> = {
   'city.madaba': 'مادبا',
   'look.e': 'المجموعة',
   'look.cta': 'صمّمها',
+  'ride.hold': 'اضغط مطوّلاً للتسارع',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',

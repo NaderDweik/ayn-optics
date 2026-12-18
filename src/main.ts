@@ -447,6 +447,25 @@ const nav = $('.nav');
 let counted = false;
 let lastY = 0;
 const DIVE = 0.13;
+// hold to boost during the ride (pointer, touch or Space)
+let boost = 0;
+let boosting = false;
+{
+  const ride = $('#ride');
+  const inRide = () => stage.want.mode === 'ride';
+  ride.addEventListener('pointerdown', (e) => {
+    if (inRide() && !(e.target as HTMLElement).closest('button')) boosting = true;
+  });
+  addEventListener('pointerup', () => (boosting = false));
+  addEventListener('pointercancel', () => (boosting = false));
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && inRide() && !(e.target as HTMLElement).closest('input,textarea,select,button')) {
+      e.preventDefault();
+      boosting = true;
+    }
+  });
+  addEventListener('keyup', (e) => e.code === 'Space' && (boosting = false));
+}
 const EXIT = 0.93;
 const cmp = $('.cmp');
 const chapters = $$<HTMLAnchorElement>('.chapters a');
@@ -550,7 +569,9 @@ stage.onFrame = () => {
       W.mode = 'ride';
       hudOn = true;
       const q = (p - DIVE) / (1 - DIVE);
-      W.speed = 14 + Math.min(Math.abs(vel) * 1.4, 46) + q * 10;
+      boost += ((boosting ? 1 : 0) - boost) * 0.06;
+      W.speed = 14 + Math.min(Math.abs(vel) * 1.4, 46) + q * 10 + boost * 70;
+      hud.classList.toggle('boost', boost > 0.5);
       diveO = 1 - smooth(DIVE, DIVE + 0.05, p);
       if (p > EXIT - 0.04) diveO = smooth(EXIT - 0.04, EXIT, p);
       $('#rideBar').style.width = `${q * 100}%`;
@@ -631,6 +652,7 @@ stage.onFrame = () => {
   dive.style.opacity = String(diveO);
   dive.style.background = diveBg || '';
   hud.classList.toggle('on', hudOn);
+  if (!hudOn) boosting = false;
   cmp.classList.toggle('on', cmpOn);
   // chapter index
   const visit = $('#visit').getBoundingClientRect();

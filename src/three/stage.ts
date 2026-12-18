@@ -386,7 +386,7 @@ export class Stage {
       this.cmp.uniforms.uSplit.value = w.compare;
       this.renderPass.scene = r.scene;
       this.renderPass.camera = r.camera;
-      this.bloom.strength = 0.55;
+      this.bloom.strength = 0.55 + Math.max(0, c.speed - 60) / 120;
       this.bloom.threshold = 0.88;
       this.bloom.radius = 0.35;
       this.renderer.toneMappingExposure = 0.92;
