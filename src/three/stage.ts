@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Glasses } from './glasses';
 import { studioEnvironment } from './env';
 import { Ride } from './ride';
@@ -38,6 +39,8 @@ export interface Want {
   spin: number;
   /** red sun disc behind the product, 0..1 */
   sun: number;
+  /** ride: glare comparison wipe position 0..1, or -1 for off */
+  compare: number;
   /** move the product itself (used to aim the camera into one lens) */
   offX: number;
   offY: number;
@@ -63,11 +66,12 @@ export class Stage {
   readonly pov = new Glasses(true);
   readonly ride: Ride;
   readonly pivot = new THREE.Group();
-  readonly want: Want = { mode: 'studio', shiftX: 0.2, shiftY: 0, dist: 4.4, rotY: -0.5, rotX: 0.08, explode: 0, fold: 0, dragY: 0, dragX: 0, parallax: 1, ride: 0, speed: 0, engraveView: 0, spin: 0, sun: 1, offX: 0, offY: 0 };
+  readonly want: Want = { mode: 'studio', shiftX: 0.2, shiftY: 0, dist: 4.4, rotY: -0.5, rotX: 0.08, explode: 0, fold: 0, dragY: 0, dragX: 0, parallax: 1, ride: 0, speed: 0, engraveView: 0, spin: 0, sun: 1, offX: 0, offY: 0, compare: -1 };
   private cur = { ...this.want };
   private composer: EffectComposer;
   private renderPass: RenderPass;
   private bloom: UnrealBloomPass;
+  private cmp: ShaderPass;
   private pointer = new THREE.Vector2();
   private pointerS = new THREE.Vector2();
   private clock = new THREE.Timer();
@@ -168,6 +172,27 @@ export class Stage {
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.5, 0.82);
     this.composer.addPass(this.bloom);
+    // "without the lens" half: washed out, hazy, glary
+    this.cmp = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uSplit: { value: -1 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uSplit; varying vec2 vUv;
+        void main(){
+          vec4 c = texture2D(tDiffuse, vUv);
+          if (uSplit >= 0.0 && vUv.x < uSplit) {
+            vec3 b = vec3(0.0);
+            for (int i = -3; i <= 3; i++) for (int j = -2; j <= 2; j++) b += texture2D(tDiffuse, vUv + vec2(float(i)*0.004, float(j)*0.006)).rgb;
+            b /= 35.0;
+            vec3 g = mix(c.rgb, b, 0.55) * 1.7 + vec3(0.2, 0.15, 0.1) + b * 1.2;
+            float l = dot(g, vec3(0.299, 0.587, 0.114));
+            c.rgb = mix(vec3(l), g, 0.5);
+          }
+          if (uSplit >= 0.0) c.rgb += vec3(1.0) * smoothstep(0.0016, 0.0, abs(vUv.x - uSplit)) * 2.0;
+          gl_FragColor = c;
+        }`,
+    });
+    this.cmp.enabled = false;
+    this.composer.addPass(this.cmp);
     this.composer.addPass(new OutputPass());
 
     this.apply(config, true);
@@ -341,6 +366,8 @@ export class Stage {
     if (w.mode === 'ride') {
       const r = this.ride;
       r.update(dt, c.speed, this.pointerS.x, this.pointerS.y, -this.pointerS.x * 0.04);
+      this.cmp.enabled = w.compare >= 0;
+      this.cmp.uniforms.uSplit.value = w.compare;
       this.renderPass.scene = r.scene;
       this.renderPass.camera = r.camera;
       this.bloom.strength = 0.55;
@@ -388,6 +415,7 @@ export class Stage {
     (this.sunMat.uniforms.uC2.value as THREE.Color).lerp(this.sunTarget[1], 1 - Math.exp(-3 * dt));
     this.sunMat.uniforms.uT.value = t;
     this.sun.visible = c.sun > 0.01;
+    this.cmp.enabled = false;
     this.renderPass.scene = this.studio;
     this.renderPass.camera = this.camera;
     this.bloom.strength = 0.28;

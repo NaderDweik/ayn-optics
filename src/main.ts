@@ -156,7 +156,7 @@ function renderConfig(): void {
   $('#heroKind').textContent = tx(m.kind);
   $('#heroPrice').textContent = money(m.price);
   $('#cfgName').textContent = tx(m.name);
-  $('#cfgKind').textContent = `${tx(m.kind)} · ${m.weight} g`;
+  $('#cfgKind').textContent = `${tx(m.kind)} · ${m.weight} g · ${Math.round(m.lens.w * 200)}□${Math.round(m.bridge * 100 + 9)}-${m.acetate ? 145 : 140}`;
   $('#cfgPrice').textContent = price;
   $('#addPrice').textContent = price;
   $('#finishName').textContent = tx(f.name);
@@ -395,6 +395,9 @@ const nav = $('.nav');
 let counted = false;
 let lastY = 0;
 const DIVE = 0.13;
+const cmp = $('.cmp');
+const chapters = $$<HTMLAnchorElement>('.chapters a');
+let lastCh = '';
 
 const prog = (el: HTMLElement) => {
   const r = el.getBoundingClientRect();
@@ -431,6 +434,8 @@ stage.onFrame = () => {
   let diveO = 0;
   let diveBg = '';
   let hudOn = false;
+  let cmpOn = false;
+  W.compare = -1;
 
   // nav
   const y = scrollY;
@@ -471,6 +476,14 @@ stage.onFrame = () => {
         diveBg = '#0a0909';
       }
       $('#rideBar').style.width = `${q * 100}%`;
+      // glare comparison sweeps across during the "glare, gone" beat
+      const cq = (p - 0.37) / 0.2;
+      if (cq > 0 && cq < 1) {
+        const split = 0.08 + 0.84 * (1 - smooth(0.1, 0.9, cq));
+        W.compare = sx > 0 ? split : 1 - split;
+        cmpOn = true;
+        cmp.style.setProperty('--x', `${W.compare * 100}%`);
+      }
       $('#kmh').textContent = String(Math.round(stage.speedNow * 3.6));
     }
     for (const b of beats) {
@@ -538,6 +551,14 @@ stage.onFrame = () => {
   dive.style.opacity = String(diveO);
   dive.style.background = diveBg || '';
   hud.classList.toggle('on', hudOn);
+  cmp.classList.toggle('on', cmpOn);
+  // chapter index
+  const visit = $('#visit').getBoundingClientRect();
+  const ch = ride.r.top > 0 ? 'hero' : ride.r.bottom > vh * 0.5 ? 'ride' : craft.r.bottom > vh * 0.5 ? 'craft' : shopTop > vh * 0.5 ? 'conf' : visit.top > vh * 0.5 ? 'shop' : 'visit';
+  if (ch !== lastCh) {
+    lastCh = ch;
+    chapters.forEach((a) => a.classList.toggle('on', a.dataset.c === ch));
+  }
 };
 
 // ---------- cursor ----------

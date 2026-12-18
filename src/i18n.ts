@@ -93,6 +93,9 @@ const ar: Record<string, string> = {
   'fit.heart': 'قلب',
   'fit.round': 'دائري',
   'fit.oval': 'بيضاوي',
+  'cmp.without': 'بدون عدسة',
+  'cmp.with': 'عبر عدسة عين المستقطبة',
+  'ch.1': 'دورك',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
