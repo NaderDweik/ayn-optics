@@ -167,7 +167,7 @@ function textTexture(text: string, color: string, glow: string): THREE.CanvasTex
   c.height = 128;
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, c.width, c.height);
-  g.font = '600 78px "Space Grotesk", "Helvetica Neue", Arial, sans-serif';
+  g.font = '600 78px "Space Grotesk", "Alexandria", "Helvetica Neue", Arial, sans-serif';
   g.textBaseline = 'middle';
   g.textAlign = 'center';
   const spaced = text.split('').join('\u200A');

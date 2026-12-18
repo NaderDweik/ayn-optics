@@ -52,7 +52,8 @@ export class Bag {
       if (!this.items.length) return;
       const code = 'AYN-' + Math.random().toString(36).slice(2, 6).toUpperCase();
       const fd = new FormData(this.el.form);
-      this.confirm(code, String(fd.get('name') || ''), String(fd.get('city') || ''));
+      const sel = this.el.form.querySelector('select')!;
+      this.confirm(code, String(fd.get('name') || ''), sel.selectedOptions[0]?.textContent || String(fd.get('city') || ''));
       this.items = [];
       this.save();
       this.el.form.reset();

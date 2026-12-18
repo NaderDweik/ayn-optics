@@ -102,6 +102,12 @@ const ar: Record<string, string> = {
   'o.items': 'القطع',
   'o.city': 'المدينة',
   'o.ok': 'تمام',
+  'city.amman': 'عمّان',
+  'city.irbid': 'إربد',
+  'city.zarqa': 'الزرقاء',
+  'city.aqaba': 'العقبة',
+  'city.salt': 'السلط',
+  'city.madaba': 'مادبا',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
