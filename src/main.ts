@@ -62,9 +62,11 @@ const toast = (s: string) => {
   clearTimeout(toastT);
   toastT = window.setTimeout(() => el.classList.remove('on'), 3200);
 };
+const sound = new Sound();
 const bag = new Bag((c) => stage.snapshot(c, 320, 220), toast);
 
 function setConfig(p: Partial<Config>, whirl = false): void {
+  if (p.model || p.finish || p.tint) sound.tick(!!p.tint);
   Object.assign(cfg, p);
   stage.apply(cfg);
   localStorage.setItem('ayn-cfg', JSON.stringify(cfg));
@@ -366,7 +368,6 @@ const tryOn = new TryOn(
 $$('.js-try').forEach((b) => b.addEventListener('click', () => tryOn.open()));
 
 // ---------- sound ----------
-const sound = new Sound();
 $('#sound').addEventListener('click', () => {
   const on = sound.toggle();
   $('#sound').classList.toggle('on', on);
@@ -410,6 +411,7 @@ const nav = $('.nav');
 let counted = false;
 let lastY = 0;
 const DIVE = 0.13;
+const EXIT = 0.93;
 const cmp = $('.cmp');
 const chapters = $$<HTMLAnchorElement>('.chapters a');
 let lastCh = '';
@@ -480,16 +482,29 @@ stage.onFrame = () => {
       W.parallax = 1 - q;
       stage.snap = p > 0.002;
       diveO = smooth(0.5, 1, p / DIVE);
+    } else if (p >= EXIT) {
+      // pull back out of the lens into the studio, landing on the craft view
+      const q = ease(1 - (p - EXIT) / (1 - EXIT));
+      const m = byId(models, cfg.model);
+      const cx = m.bridge / 2 + m.lens.w + m.rim * 1.2;
+      heroState(mobile, sx);
+      W.shiftX = 0;
+      W.shiftY = mobile ? 0.02 : -0.02;
+      W.dist = lerp(mobile ? 9.5 : 4.9, 0.3, q);
+      W.offX = -cx * q * sx;
+      W.rotY = lerp(-0.9 * sx, 0, q);
+      W.rotX = lerp(0.32, 0, q);
+      W.sun = 0;
+      W.parallax = 0.35 * (1 - q);
+      stage.snap = true;
+      diveO = smooth(0.55, 1, q);
     } else {
       W.mode = 'ride';
       hudOn = true;
       const q = (p - DIVE) / (1 - DIVE);
       W.speed = 14 + Math.min(Math.abs(vel) * 1.4, 46) + q * 10;
       diveO = 1 - smooth(DIVE, DIVE + 0.05, p);
-      if (p > 0.95) {
-        diveO = smooth(0.95, 0.995, p);
-        diveBg = '#0a0909';
-      }
+      if (p > EXIT - 0.04) diveO = smooth(EXIT - 0.04, EXIT, p);
       $('#rideBar').style.width = `${q * 100}%`;
       // glare comparison sweeps across during the "glare, gone" beat
       const cq = (p - 0.37) / 0.2;

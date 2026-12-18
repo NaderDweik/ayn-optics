@@ -87,6 +87,24 @@ export class Sound {
     return this.on;
   }
 
+  /** a short glassy tick for UI choices */
+  tick(high = false): void {
+    if (!this.ctx || !this.on) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(high ? 2400 : 1600, t);
+    o.frequency.exponentialRampToValueAtTime(high ? 1800 : 1100, t + 0.08);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(this.master!);
+    o.start(t);
+    o.stop(t + 0.14);
+  }
+
   /** called every frame */
   update(mode: 'studio' | 'ride' | 'off', speed: number): void {
     if (!this.ctx || !this.on) return;
