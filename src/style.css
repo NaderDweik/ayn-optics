@@ -140,7 +140,8 @@ main, .foot { position: relative; z-index: 2; }
 [dir='rtl'] .cmp .cr { left: auto; right: calc(100% - var(--x, 50%) + 16px); }
 [dir='rtl'] .cmp span { letter-spacing: 0; }
 
-.chapters { position: fixed; top: 50%; inset-inline-end: 22px; transform: translateY(-50%); z-index: 40; display: grid; gap: 4px; }
+.chapters { position: fixed; top: 50%; inset-inline-end: 22px; transform: translateY(-50%); z-index: 40; display: grid; gap: 4px; transition: opacity 0.5s, transform 0.5s; }
+.chapters.away { opacity: 0; transform: translate(12px, -50%); pointer-events: none; }
 .chapters a { display: flex; align-items: center; justify-content: flex-end; gap: 10px; font-size: 11px; color: var(--mute); padding: 4px 0; }
 .chapters a span { font: 600 11px var(--disp); width: 22px; text-align: center; transition: color 0.3s; }
 .chapters a b { font-weight: 500; opacity: 0; transform: translateX(8px); transition: opacity 0.3s, transform 0.3s; white-space: nowrap; order: -1; }

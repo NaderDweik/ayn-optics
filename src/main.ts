@@ -660,6 +660,7 @@ stage.onFrame = () => {
   if (ch !== lastCh) {
     lastCh = ch;
     chapters.forEach((a) => a.classList.toggle('on', a.dataset.c === ch));
+    $('.chapters').classList.toggle('away', ch === 'hero');
   }
 };
 
