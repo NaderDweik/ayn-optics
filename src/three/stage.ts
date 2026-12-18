@@ -331,6 +331,10 @@ export class Stage {
     this.cur.rotX = 0.6;
   }
 
+  setPointer(x: number, y: number): void {
+    this.pointer.set(x, y);
+  }
+
   start(): void {
     this.renderer.setAnimationLoop(() => this.frame());
   }

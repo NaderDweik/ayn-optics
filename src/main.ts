@@ -84,7 +84,8 @@ const finishCss = (f: Finish) =>
 const tintCss = (x: Tint) => `radial-gradient(circle at 35% 30%, #fff -30%, ${x.css} 40%, ${x.color} 100%)`;
 
 // ---------- hero ----------
-const shots = new Map<string, { a: string; b: string }>();
+const shots = new Map<string, { a: string; b: string; spin?: string[] }>();
+const SPIN = 14;
 const rail = $('#rail');
 rail.innerHTML = models.map((m) => `<button data-m="${m.id}" role="option" aria-label="${m.name.en}"><span>${m.name.en}</span></button>`).join('');
 rail.addEventListener('click', (e) => {
@@ -255,10 +256,24 @@ grid.addEventListener('pointermove', (e) => {
   const x = (e.clientX - r.left) / r.width - 0.5;
   const y = (e.clientY - r.top) / r.height - 0.5;
   c.style.transform = `perspective(900px) rotateX(${-y * 6}deg) rotateY(${x * 8}deg) translateY(-4px)`;
+  const spin = shots.get(c.dataset.m!)?.spin;
+  if (spin && spin.length === SPIN) {
+    c.classList.add('spinning');
+    const img = c.querySelector<HTMLImageElement>('img.a');
+    const k = Math.min(SPIN - 1, Math.max(0, Math.round((x + 0.5) * (SPIN - 1))));
+    const src = spin[getLang() === 'ar' ? SPIN - 1 - k : k];
+    if (img && img.src !== src) img.src = src;
+  }
 });
 grid.addEventListener('pointerout', (e) => {
   const c = (e.target as HTMLElement).closest<HTMLElement>('.card');
-  if (c && !c.contains(e.relatedTarget as Node)) c.style.transform = '';
+  if (c && !c.contains(e.relatedTarget as Node)) {
+    c.style.transform = '';
+    c.classList.remove('spinning');
+    const img = c.querySelector<HTMLImageElement>('img.a');
+    const s = shots.get(c.dataset.m!);
+    if (img && s) img.src = s.a;
+  }
 });
 
 // ---------- eye test booking ----------
@@ -561,6 +576,12 @@ stage.onFrame = () => {
   }
 };
 
+// ---------- tilt (phones) ----------
+addEventListener('deviceorientation', (e) => {
+  if (e.gamma == null || e.beta == null) return;
+  stage.setPointer(clamp(e.gamma / 30, -1, 1), clamp((e.beta - 45) / 30, -1, 1));
+});
+
 // ---------- cursor ----------
 if (matchMedia('(pointer: fine)').matches) {
   const cur = document.createElement('div');
@@ -624,6 +645,16 @@ const boot = async () => {
     s.b = stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 640, 440, 0.6);
     const img = grid.querySelector<HTMLImageElement>(`.card[data-m="${m.id}"] img.b`);
     if (img) img.src = s.b;
+  }
+  if (matchMedia('(pointer: fine)').matches) {
+    for (const m of models) {
+      const frames: string[] = [];
+      for (let i = 0; i < SPIN; i++) {
+        await new Promise((r) => setTimeout(r, 40));
+        frames.push(stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 560, 385, -1.2 + (1.3 * i) / (SPIN - 1)));
+      }
+      shots.get(m.id)!.spin = frames;
+    }
   }
 };
 boot();
