@@ -637,6 +637,7 @@ const boot = async () => {
   document.body.classList.remove('loading');
   document.body.classList.add('ready');
   stage.ride.addSigns();
+  stage.ride.addGantries();
   if (shared) setTimeout(() => lenis.scrollTo('#configure', { duration: 2 }), 900);
   // second angle for hover, when the browser is idle
   for (const m of models) {

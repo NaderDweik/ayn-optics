@@ -96,6 +96,12 @@ const ar: Record<string, string> = {
   'cmp.without': 'بدون عدسة',
   'cmp.with': 'عبر عدسة عين المستقطبة',
   'ch.1': 'دورك',
+  'o.e': 'تم الطلب',
+  'o.t': 'شكراً {name}، نظارتك قيد التحضير.',
+  'o.code': 'رقم الطلب',
+  'o.items': 'القطع',
+  'o.city': 'المدينة',
+  'o.ok': 'تمام',
   // runtime strings
   'r.added': 'أُضيفت إلى السلة',
   'r.empty': 'سلتك فارغة. النظارة المناسبة بانتظارك.',
@@ -114,6 +120,13 @@ const ar: Record<string, string> = {
 
 const enRuntime: Record<string, string> = {
   'cfg.fold': 'Fold',
+  'bag.total': 'Total',
+  'o.e': 'Order placed',
+  'o.t': 'Thank you {name}, your frames are being prepared.',
+  'o.code': 'Order',
+  'o.items': 'Items',
+  'o.city': 'City',
+  'o.ok': 'Great',
   'fit.face': 'Face shape',
   'fit.pick': 'Our pick',
   'fit.wear': 'Wear it',

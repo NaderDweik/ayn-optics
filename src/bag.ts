@@ -8,6 +8,7 @@ interface Item {
   qty: number;
 }
 
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const FREE = 150;
 const FEE = 3;
 
@@ -50,14 +51,40 @@ export class Bag {
       e.preventDefault();
       if (!this.items.length) return;
       const code = 'AYN-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+      const fd = new FormData(this.el.form);
+      this.confirm(code, String(fd.get('name') || ''), String(fd.get('city') || ''));
       this.items = [];
       this.save();
       this.el.form.reset();
       this.open(false);
-      this.toast(t('r.order', { code }));
     });
     this.el.root.inert = true;
     this.render();
+  }
+
+  private confirm(code: string, name: string, city: string): void {
+    const n = this.items.reduce((a, i) => a + i.qty, 0);
+    const sum = this.items.reduce((a, i) => a + priceOf(i.cfg) * i.qty, 0);
+    const imgs = this.items.slice(0, 3).map((i) => `<img src="${this.imgs.get(i.key) ?? ''}" alt="">`).join('');
+    const el = document.createElement('div');
+    el.className = 'order';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.innerHTML = `<div class="order-card"><div class="order-burst">${'<i></i>'.repeat(14)}</div>
+      <p class="eyebrow">${t('o.e')}</p><h3>${t('o.t', { name: esc(name.trim().split(/\s+/)[0]) })}</h3>
+      <div class="order-imgs">${imgs}</div>
+      <dl><dt>${t('o.code')}</dt><dd>${code}</dd><dt>${t('o.items')}</dt><dd>${n}</dd><dt>${t('o.city')}</dt><dd>${esc(city)}</dd><dt>${t('bag.total')}</dt><dd>${money(sum + (sum >= FREE ? 0 : FEE))}</dd></dl>
+      <p class="muted">${t('r.order', { code })}</p>
+      <button type="button" class="btn red wide">${t('o.ok')}</button></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('on'));
+    const close = () => {
+      el.classList.remove('on');
+      setTimeout(() => el.remove(), 400);
+    };
+    el.querySelector('button')!.addEventListener('click', close);
+    el.addEventListener('click', (e) => e.target === el && close());
+    (el.querySelector('button') as HTMLButtonElement).focus();
   }
 
   open(on: boolean): void {

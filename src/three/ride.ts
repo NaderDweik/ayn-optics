@@ -260,6 +260,54 @@ export class Ride {
     });
   }
 
+  /** green overhead highway signs, Arabic over English like Jordan's roads */
+  addGantries(): void {
+    const signs: [string, string, string][] = [
+      ['عمّان', 'AMMAN', '↑ 12 km'],
+      ['البحر الميت', 'DEAD SEA', '↗ 48 km'],
+      ['العقبة', 'AQABA', '↑ 330 km'],
+      ['وادي رم', 'WADI RUM', '↑ 290 km'],
+    ];
+    const postM = new THREE.MeshStandardMaterial({ color: '#2a2d31', metalness: 0.8, roughness: 0.4 });
+    signs.forEach(([ar, en, dist], i) => {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 384;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#0b5b34';
+      g.fillRect(0, 0, 1024, 384);
+      g.strokeStyle = '#e8efe9';
+      g.lineWidth = 10;
+      g.strokeRect(18, 18, 988, 348);
+      g.fillStyle = '#f2f5f2';
+      g.textAlign = 'center';
+      g.font = '700 120px "Alexandria", sans-serif';
+      g.fillText(ar, 420, 160);
+      g.font = '600 86px "Space Grotesk", sans-serif';
+      g.fillText(en, 420, 290);
+      g.textAlign = 'right';
+      g.font = '600 64px "Space Grotesk", sans-serif';
+      g.fillText(dist, 980, 220);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      const gantry = new THREE.Group();
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 3), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.35, roughness: 0.6 }));
+      sign.position.set(i % 2 ? -3.4 : 3.4, 7.2, 0);
+      sign.rotation.y = 0;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 0.35), postM);
+      beam.position.y = 8.9;
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 9, 0.35), postM);
+      p1.position.set(-7.8, 4.5, 0);
+      const p2 = p1.clone();
+      p2.position.x = 7.8;
+      gantry.add(sign, beam, p1, p2);
+      gantry.position.z = -40 - i * (LOOP / signs.length);
+      this.scene.add(gantry);
+      this.movers.push({ obj: gantry, speed: 1 });
+    });
+  }
+
   setSize(w: number, h: number): void {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
