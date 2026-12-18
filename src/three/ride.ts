@@ -5,6 +5,15 @@ import * as THREE from 'three';
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const LOOP = 240; // length of the treadmill in metres
 
+/** each lens gets the weather it is made for: fog colour, fog density, dust amount, sky tint */
+const MOODS: Record<string, { fog: string; density: number; dust: number; sky: [number, number, number] }> = {
+  ember: { fog: '#1a0a1e', density: 0.0105, dust: 0, sky: [1, 1, 1] },
+  amber: { fog: '#5a3212', density: 0.032, dust: 1, sky: [1.35, 0.9, 0.5] },
+  ice: { fog: '#0b2442', density: 0.022, dust: 0.35, sky: [0.5, 0.85, 1.45] },
+  smoke: { fog: '#15151a', density: 0.008, dust: 0, sky: [0.85, 0.85, 0.85] },
+  clear: { fog: '#03040a', density: 0.014, dust: 0, sky: [0.22, 0.27, 0.48] },
+};
+
 export class Ride {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.05, 900);
@@ -14,6 +23,11 @@ export class Ride {
   private dist = 0;
   private sky: THREE.ShaderMaterial;
   private time = 0;
+  private mood = MOODS.ember;
+  private fogC = new THREE.Color('#1a0a1e');
+  private dust: THREE.Points;
+  private dustMat: THREE.PointsMaterial;
+  private dustAmt = 0;
 
   constructor(light: boolean) {
     const s = this.scene;
@@ -25,9 +39,9 @@ export class Ride {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { uTime: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec3 vP; uniform float uTime;
+      fragmentShader: `varying vec3 vP; uniform float uTime; uniform vec3 uTint;
         void main(){
           float y = vP.y;
           vec3 c = mix(vec3(1.0,0.42,0.18), vec3(0.75,0.12,0.35), smoothstep(0.0,0.12,y));
@@ -44,12 +58,26 @@ export class Ride {
           vec3 q = floor(vP*300.0);
           float st = fract(sin(dot(q, vec3(12.9898,78.233,37.719)))*43758.5453);
           c += vec3(step(0.9985, st)) * smoothstep(0.35,0.6,y) * (0.6+0.4*sin(uTime*3.0+st*50.0));
-          gl_FragColor = vec4(c,1.);
+          gl_FragColor = vec4(c * uTint,1.);
         }`,
     });
     const skyM = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), this.sky);
     skyM.renderOrder = -1;
     s.add(skyM);
+
+    // blowing dust (visible in the amber / ice moods)
+    const n = light ? 900 : 1800;
+    const dp = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      dp[i * 3] = rand(-30, 30);
+      dp[i * 3 + 1] = rand(0, 14);
+      dp[i * 3 + 2] = rand(-80, 5);
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+    this.dustMat = new THREE.PointsMaterial({ color: '#ffd9a8', size: 0.12, transparent: true, opacity: 0, depthWrite: false, fog: true });
+    this.dust = new THREE.Points(dg, this.dustMat);
+    s.add(this.dust);
 
     // ground + road
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ color: '#07060a', roughness: 1 }));
@@ -308,6 +336,17 @@ export class Ride {
     });
   }
 
+  setMood(tint: string, instant = false): void {
+    this.mood = MOODS[tint] ?? MOODS.ember;
+    if (!instant) return;
+    const fog = this.scene.fog as THREE.FogExp2;
+    this.fogC.set(this.mood.fog);
+    fog.color.copy(this.fogC);
+    fog.density = this.mood.density;
+    (this.sky.uniforms.uTint.value as THREE.Vector3).set(...this.mood.sky);
+    this.dustAmt = this.mood.dust;
+  }
+
   setSize(w: number, h: number): void {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -336,6 +375,29 @@ export class Ride {
       m.obj.position.z += step * m.speed;
       if (m.obj.position.z > 15) m.obj.position.z -= LOOP;
     }
+    // weather follows the lens
+    const k = 1 - Math.exp(-2.5 * dt);
+    const fog = this.scene.fog as THREE.FogExp2;
+    this.fogC.lerp(new THREE.Color(this.mood.fog), k);
+    fog.color.copy(this.fogC);
+    fog.density += (this.mood.density - fog.density) * k;
+    const st = this.sky.uniforms.uTint.value as THREE.Vector3;
+    st.lerp(new THREE.Vector3(...this.mood.sky), k);
+    this.dustAmt += (this.mood.dust - this.dustAmt) * k;
+    this.dustMat.opacity = this.dustAmt * 0.75;
+    this.dust.visible = this.dustAmt > 0.01;
+    if (this.dust.visible) {
+      const P = this.dust.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < P.count; i++) {
+        let z = P.getZ(i) + step * 1.1;
+        let x = P.getX(i) - dt * 4;
+        if (z > 5) z -= 85;
+        if (x < -30) x += 60;
+        P.setXYZ(i, x, P.getY(i) + Math.sin(this.time * 2 + i) * dt * 0.3, z);
+      }
+      P.needsUpdate = true;
+    }
+
     // head look + subtle road vibration
     const cam = this.camera;
     const vib = Math.min(speed / 40, 1);

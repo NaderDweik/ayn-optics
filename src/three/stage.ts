@@ -229,6 +229,7 @@ export class Stage {
     this.sunTarget[0].setRGB(...sun[0]);
     this.sunTarget[1].setRGB(...sun[1]);
     this.pov.setTint(byId(tints, c.tint));
+    this.ride.setMood(c.tint, this.want.mode !== 'ride');
     this.glasses.setEngraving(c.engraving);
   }
 
