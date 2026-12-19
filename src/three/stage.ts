@@ -175,6 +175,8 @@ export class Stage {
     this.rail.set(x, y);
   }
   private headP = new THREE.Vector2();
+  private rim!: THREE.DirectionalLight;
+  private rimTarget = new THREE.Color('#ff4a2a');
   private sac = new THREE.Vector2();
   private sacT = 0;
   private headV = new THREE.Vector2();
@@ -217,6 +219,7 @@ export class Stage {
     const key = new THREE.DirectionalLight('#ffffff', 1.4);
     key.position.set(2, 3, 4);
     const rim = new THREE.DirectionalLight('#ff4a2a', 2.2);
+    this.rim = rim;
     rim.position.set(-3, 1, -3);
     this.studio.add(key, rim);
 
@@ -532,6 +535,9 @@ export class Stage {
     this.wear.setTint(byId(tints, c.tint));
     this.wear.setEngraving(c.engraving);
     this.hueTarget.set(...(SUN_HUE[c.tint] ?? SUN_HUE.ember));
+    // the back light takes the sun's colour, so the frames are lit like the backdrop
+    const sh = SUN_HUE[c.tint] ?? SUN_HUE.ember;
+    this.rimTarget.setRGB(sh[0], sh[1], sh[2]);
     this.glasses.setFinish(byId(finishes, c.finish));
     this.pov.setFinish(byId(finishes, c.finish));
     this.glasses.setTint(byId(tints, c.tint));
@@ -748,7 +754,7 @@ export class Stage {
     this.wearHolder.scale.setScalar(scl);
     (this.wearShadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - e) * vis;
     this.wear.lensMat.opacity = this.lensOpacity;
-    this.wear.showTemples(e > 0.25);
+    this.wear.showTemples(c.lift > 0.7 && this.want.lift > 0.5);
   }
 
   /** project an anchor of the product to screen pixels */
@@ -863,6 +869,7 @@ export class Stage {
     const ph = (t % 6) / 1.4;
     this.sweepU.uSweep.value = ph < 1 ? -0.3 + ph * 1.8 : -1;
     this.sweepU.uRes.value.set(this.renderer.domElement.width, this.renderer.domElement.height);
+    this.rim.color.lerp(this.rimTarget, 1 - Math.exp(-3 * dt));
     this.sunMat.uniforms.uO.value = c.sun;
     (this.sunMat.uniforms.uC1.value as THREE.Color).lerp(this.sunTarget[0], 1 - Math.exp(-3 * dt));
     (this.sunMat.uniforms.uC2.value as THREE.Color).lerp(this.sunTarget[1], 1 - Math.exp(-3 * dt));
