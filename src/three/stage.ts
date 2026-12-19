@@ -175,6 +175,8 @@ export class Stage {
     this.rail.set(x, y);
   }
   private headP = new THREE.Vector2();
+  private sac = new THREE.Vector2();
+  private sacT = 0;
   private headV = new THREE.Vector2();
   private hueTarget = new THREE.Vector4(1, 0.3, 0.12, 0);
   private sunTarget = [new THREE.Color(0.42, 0.03, 0.02), new THREE.Color(0.62, 0.1, 0.04)];
@@ -278,6 +280,15 @@ export class Stage {
         uniform vec2 uMouth[2]; uniform vec2 uCheek[2]; uniform float uMouthW; uniform float uLayer; uniform vec3 uCut;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 tex(vec2 p){ return texture2D(map, vec2(p.x, uSize.y - p.y) / uSize).rgb; }
+        // the backdrop (sun disc + glow), sRGB, as measured from the picture; tinted = follow the lens hue
+        vec3 plate(vec2 P0, float tinted){
+          float d = distance(P0, vec2(1064.0, 339.0)) / 375.0;
+          vec3 sun = mix(vec3(0.965, 0.19, 0.067), vec3(0.937, 0.11, 0.06), smoothstep(-0.6, 0.9, (P0.y - 339.0) / 375.0));
+          sun = mix(sun, uHue.rgb * 0.97, uHue.w * tinted);
+          float disc = smoothstep(1.004, 0.996, d);
+          float glow = 0.19 * exp(-(d - 1.0) * 25.0) + 0.08 * exp(-(d - 1.0) * 3.5);
+          return mix(vec3(0.043, 0.043, 0.059) + sun * glow * step(1.0, d) * 1.4, sun, disc);
+        }
         // head nod (x = pitch, down +) and turn (y = yaw, right +): find where a pixel on the rotated head sphere came from
         vec2 sphereSrc(vec2 P, out float w){
           vec2 u = (P - uHeadC) / uHeadR;
@@ -322,16 +333,7 @@ export class Stage {
           float grain = (h(vUv * 900.0 + fract(uT) * 37.0) - 0.5) * 0.018;
           if (uLayer < 0.5) {
             // the backdrop without him: the sun disc and its glow, redrawn from measurements of the picture
-            float d = distance(P0, vec2(1064.0, 339.0)) / 375.0;
-            vec3 sunTop = vec3(0.965, 0.19, 0.067), sunBot = vec3(0.937, 0.11, 0.06);
-            vec3 sun = mix(sunTop, sunBot, smoothstep(-0.6, 0.9, (P0.y - 339.0) / 375.0));
-            vec3 hue = uHue.rgb * 0.97;
-            sun = mix(sun, hue, uHue.w);
-            float disc = smoothstep(1.0 + 0.004, 1.0 - 0.004, d);
-            float glow = 0.19 * exp(-(d - 1.0) * 25.0) + 0.08 * exp(-(d - 1.0) * 3.5);
-            vec3 bg = vec3(0.043, 0.043, 0.059);
-            vec3 col = mix(bg + sun * glow * step(1.0, d) * 1.4, sun, disc);
-            col = pow(col, vec3(2.2)) * 1.18 * vig + grain;
+            vec3 col = pow(plate(P0, 1.0), vec3(2.2)) * 1.18 * vig + grain;
             float edge = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.97, vUv.y);
             gl_FragColor = vec4(mix(vec3(0.0032, 0.0027, 0.0027), max(col, 0.0), uO * edge), 1.0);
             return;
@@ -371,6 +373,13 @@ export class Stage {
           c = c * vig + grain;
           // him only (person mask in alpha); the jacket layer is the part below the collar line
           float a = smoothstep(0.93, 0.66, tx.a);
+          if (a < 0.995) {
+            vec3 srgb = pow(max(tx.rgb, 0.0), vec3(1.0 / 2.2));
+            float diff = distance(srgb, plate(P, 0.0));
+            float keyed = smoothstep(0.05, 0.16, diff);
+            a = max(a * keyed, smoothstep(0.35, 0.7, a) * keyed);
+            a = mix(a, smoothstep(0.93, 0.66, tx.a), step(0.6, smoothstep(0.93, 0.66, tx.a)) * 0.5);
+          }
           if (uLayer > 1.5) {
             float off = abs(P0.x - uCut.x) / uCut.z;
             float cut = uCut.y + uCut.z * 0.1 - uCut.z * 0.32 * smoothstep(0.32, 0.72, off);
@@ -652,7 +661,8 @@ export class Stage {
     const my = Math.max(0, (S - hF) / 2);
     gx = THREE.MathUtils.clamp(gx, -mx, mx);
     if (!tall) gy = THREE.MathUtils.clamp(gy, -my, my);
-    this.faceGroup.position.set(gx, gy, -D);
+    // breathing: a slow rise and fall
+    this.faceGroup.position.set(gx, gy + Math.sin(t * 1.25) * 0.0022 * S, -D);
     this.faceGroup.scale.setScalar(S);
     this.portraitMat.uniforms.uO.value = Math.min(1, vis * 1.2);
     this.portraitMat.uniforms.uT.value = t;
@@ -677,8 +687,13 @@ export class Stage {
     // he looks at the pointer: eyes first, the head follows on the neck
     const hold = 1 - Math.min(1, c.lift * 1.5);
     const look = this.portraitMat.uniforms.uLook.value as THREE.Vector2;
-    look.x = damp(look.x, lx * hold, 7, dt);
-    look.y = damp(look.y, THREE.MathUtils.clamp(-ly * 1.2, -0.6, 1) * hold, 7, dt);
+    // tiny quick eye jumps every second or two, like real eyes
+    if (t > this.sacT) {
+      this.sacT = t + 0.9 + Math.random() * 1.8;
+      this.sac.set((Math.random() - 0.5) * 0.14, (Math.random() - 0.5) * 0.1);
+    }
+    look.x = damp(look.x, lx * hold + this.sac.x, 14, dt);
+    look.y = damp(look.y, THREE.MathUtils.clamp(-ly * 1.2, -0.6, 1) * hold + this.sac.y, 14, dt);
     // head: a soft spring towards the pointer. Nods down a lot (towards the frames rail), up a little, turns a little
     // keep the head inside the range one picture can honestly show; the eyes do the rest
     const tp = THREE.MathUtils.clamp(-ly * 0.24, -0.08, 0.24) * hold + Math.sin(t * 0.6) * 0.008;
