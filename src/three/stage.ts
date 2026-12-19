@@ -315,7 +315,7 @@ export class Stage {
             float inside = smoothstep(1.0, 0.82, length(q));
             if (inside <= 0.0) continue;
             vec3 ir = uIris[i];
-            vec2 o = uLook * vec2(ir.z * 0.62, ir.z * 0.3);
+            vec2 o = uLook * vec2(ir.z * 0.7, ir.z * 0.42);
             vec3 white = mix(tex(vec2(uEyeC[i].x - uEyeAB[i].x * 0.72, ir.y)), tex(vec2(uEyeC[i].x + uEyeAB[i].x * 0.72, ir.y)), 0.5);
             float nowIris = smoothstep(ir.z + 0.8, ir.z - 0.8, distance(P, ir.xy + o));
             float wasIris = smoothstep(ir.z + 1.5, ir.z - 0.5, distance(P, ir.xy));
@@ -324,7 +324,7 @@ export class Stage {
             // blink: the upper lid sweeps down
             vec3 lid = tex(vec2(uEyeC[i].x, uEyeC[i].y - uEyeAB[i].y * 1.9)) * 0.85;
             // upper lid follows the gaze down, and blinks
-            float shut = smoothstep(-1.0 + 2.2 * max(uBlink, max(0.0, uLook.y) * 0.3) + 0.06, -1.0 + 2.2 * max(uBlink, max(0.0, uLook.y) * 0.3) - 0.06, q.y);
+            float shut = smoothstep(-1.0 + 2.2 * max(uBlink, max(0.0, uLook.y) * 0.5) + 0.06, -1.0 + 2.2 * max(uBlink, max(0.0, uLook.y) * 0.5) - 0.06, q.y);
             e = mix(e, lid, shut);
             c = mix(c, e, inside);
           }
@@ -607,18 +607,19 @@ export class Stage {
     // he looks at the pointer: eyes first, the head follows on the neck
     const hold = 1 - Math.min(1, c.lift * 1.5);
     const look = this.portraitMat.uniforms.uLook.value as THREE.Vector2;
-    look.x = damp(look.x, lx * 0.8 * hold, 8, dt);
-    look.y = damp(look.y, -ly * 0.6 * hold, 8, dt);
+    look.x = damp(look.x, lx * hold, 7, dt);
+    look.y = damp(look.y, THREE.MathUtils.clamp(-ly * 1.2, -0.6, 1) * hold, 7, dt);
     // head: a soft spring towards the pointer. Nods down a lot (towards the frames rail), up a little, turns a little
-    const tp = THREE.MathUtils.clamp(-ly * 0.42, -0.12, 0.44) * hold + Math.sin(t * 0.6) * 0.012;
-    const ty = THREE.MathUtils.clamp(lx * 0.3, -0.32, 0.32) * hold + Math.sin(t * 0.37) * 0.015;
-    const K = 26;
+    // keep the head inside the range one picture can honestly show; the eyes do the rest
+    const tp = THREE.MathUtils.clamp(-ly * 0.13, -0.05, 0.12) * hold + Math.sin(t * 0.6) * 0.006;
+    const ty = THREE.MathUtils.clamp(lx * 0.17, -0.17, 0.17) * hold + Math.sin(t * 0.37) * 0.008;
+    const K = 12;
     const C = 2 * Math.sqrt(K) * 0.95;
     this.headV.x += ((tp - this.headP.x) * K - this.headV.x * C) * dt;
     this.headV.y += ((ty - this.headP.y) * K - this.headV.y * C) * dt;
     this.headP.addScaledVector(this.headV, dt);
     (this.portraitMat.uniforms.uHead.value as THREE.Vector2).set(0, 0);
-    const hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.headP.x, this.headP.y, 0, 'YXZ'));
+    const hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.headP.x, this.headP.y, -this.headP.y * 0.3, 'YXZ'));
     (this.headMat.uniforms.uRot.value as THREE.Matrix3).setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(hq));
     this.portraitMat.uniforms.uSmile.value = damp(this.portraitMat.uniforms.uSmile.value, 0.85 + c.lift * 0.4, 1.5, dt);
     // a blink every few seconds (double blink now and then)
@@ -630,7 +631,7 @@ export class Stage {
     // on the face
     const fp = FACE_POSE;
     // the glasses ride on the head: rotate them about the head sphere's centre, like the picture
-    const hrot = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.headP.x, this.headP.y, 0, 'YXZ'));
+    const hrot = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.headP.x, this.headP.y, -this.headP.y * 0.3, 'YXZ'));
     const hc = HEAD_C;
     const local = fp.pos.clone().sub(hc).applyQuaternion(hrot).add(hc);
     const onPos = new THREE.Vector3(gx + local.x * S, gy + local.y * S, -D + local.z * S);
