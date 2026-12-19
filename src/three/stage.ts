@@ -162,6 +162,18 @@ export class Stage {
   private faceReady = 0;
   private kick = 0;
   private headMat!: THREE.ShaderMaterial;
+  // where he looks when not following the pointer: a glance, or idle looking around
+  private gaze = { x: 0, y: 0, until: 0 };
+  private lastMove = -1e9;
+  private rail = new THREE.Vector2(0, 0.85);
+  /** look at a screen point (NDC, y down) for a moment */
+  glance(x: number, y: number, ms = 1300): void {
+    this.gaze = { x, y, until: performance.now() + ms };
+  }
+  /** where the selected frame sits in the rail (NDC, y down) */
+  setRail(x: number, y: number): void {
+    this.rail.set(x, y);
+  }
   private headP = new THREE.Vector2();
   private headV = new THREE.Vector2();
   private hueTarget = new THREE.Vector4(1, 0.3, 0.12, 0);
@@ -489,7 +501,10 @@ export class Stage {
           #include <opaque_fragment>`);
     };
     this.glasses.lensMat.customProgramCacheKey = () => 'ayn-sweep';
-    addEventListener('pointermove', (e) => this.pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1), { passive: true });
+    addEventListener('pointermove', (e) => {
+      this.pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
+      if (e.pointerType === 'mouse') this.lastMove = performance.now();
+    }, { passive: true });
     addEventListener('resize', () => this.resize());
     this.resize();
   }
@@ -645,8 +660,20 @@ export class Stage {
     // where are his eyes on screen (NDC), and where is the pointer relative to them
     const ex = (gx + fe.x * S) / (wF / 2);
     const ey = (gy + fe.y * S) / (hF / 2);
-    const lx = THREE.MathUtils.clamp((this.pointer.x - ex) * 0.9, -1, 1);
-    const ly = THREE.MathUtils.clamp((-this.pointer.y - ey) * 1.1, -1, 1);
+    // what he looks at: a glance, the pointer, or (mouse resting / phones) his own little routine
+    const now = performance.now();
+    let gx2 = this.pointer.x;
+    let gy2 = this.pointer.y;
+    if (now < this.gaze.until) {
+      gx2 = this.gaze.x;
+      gy2 = this.gaze.y;
+    } else if (now - this.lastMove > 2600) {
+      const beat = Math.floor(t / 2.8) % 6;
+      const spots: [number, number][] = [[ex, -ey], [this.rail.x, this.rail.y], [ex, -ey], [-0.55, -0.15], [ex + 0.35, -ey - 0.25], [this.rail.x - 0.3, this.rail.y]];
+      [gx2, gy2] = spots[beat];
+    }
+    const lx = THREE.MathUtils.clamp((gx2 - ex) * 0.9, -1, 1);
+    const ly = THREE.MathUtils.clamp((-gy2 - ey) * 1.1, -1, 1);
     // he looks at the pointer: eyes first, the head follows on the neck
     const hold = 1 - Math.min(1, c.lift * 1.5);
     const look = this.portraitMat.uniforms.uLook.value as THREE.Vector2;
@@ -681,7 +708,7 @@ export class Stage {
     const onScale = fp.s * S;
     const L = Math.max(0, c.lift);
     const k = Math.sin(this.kick * Math.PI);
-    const L1 = Math.min(1, L + k * 0.18);
+    const L1 = Math.min(1, L);
     const e = L1 * L1 * (3 - 2 * L1);
     // held up in front of the camera
     const m = byId(models, this.config.model);
@@ -690,7 +717,10 @@ export class Stage {
     const pos = onPos.lerp(upPos, e);
     let scl = lerp(onScale, 1, e);
     const q = hrot.clone().multiply(fp.q.clone()).slerp(new THREE.Quaternion(), e);
-    q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(e * Math.PI) * 0.35, Math.sin(e * Math.PI) * -0.6 + this.kick * this.kick * Math.PI * 2, Math.sin(e * Math.PI) * 0.12)));
+    q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(e * Math.PI) * 0.35, Math.sin(e * Math.PI) * -0.6, Math.sin(e * Math.PI) * 0.12)));
+    // new frame: it lifts off the nose a touch and settles back (no spinning through his head)
+    q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-k * 0.22, 0, 0)));
+    pos.add(new THREE.Vector3(0, k * 0.05 * onScale, k * 0.12 * onScale).multiplyScalar(1 - e));
     // then into one lens
     if (L > 1) {
       const d = Math.min(1, L - 1);
@@ -703,6 +733,7 @@ export class Stage {
     this.wearHolder.scale.setScalar(scl);
     (this.wearShadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - e) * vis;
     this.wear.lensMat.opacity = this.lensOpacity;
+    this.wear.showTemples(e > 0.25);
   }
 
   /** project an anchor of the product to screen pixels */

@@ -517,6 +517,10 @@ export class Glasses {
   }
 
   /** 0 = open, 1 = folded flat */
+  showTemples(v: boolean): void {
+    for (const t of this.temples) t.obj.visible = v && !this.inside;
+  }
+
   fold(f: number): void {
     for (const t of this.temples) t.obj.rotation.y = t.side * f * 1.42;
   }

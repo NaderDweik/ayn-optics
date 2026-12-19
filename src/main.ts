@@ -97,6 +97,9 @@ rail.addEventListener('click', (e) => {
   if (!b) return;
   const m = byId(models, b.dataset.m!);
   setConfig({ model: m.id, finish: m.finish, tint: m.tint }, true);
+  // he glances down at the frame you picked, then back at you
+  const r = b.getBoundingClientRect();
+  stage.glance(((r.left + r.width / 2) / innerWidth) * 2 - 1, ((r.top + r.height / 2) / innerHeight) * 2 - 1, 1100);
 });
 $('#heroFinish').innerHTML = finishes.map((f) => `<button class="sw" data-f="${f.id}" style="background:${finishCss(f)}" aria-label="${f.name.en}"></button>`).join('');
 $('#heroFinish').addEventListener('click', (e) => {
@@ -173,7 +176,13 @@ function renderConfig(): void {
     b.textContent = tx(byId(models, b.dataset.m!).name);
     b.classList.toggle('on', b.dataset.m === m.id);
   });
-  $$('#rail button').forEach((b) => b.classList.toggle('on', b.dataset.m === m.id));
+  $$('#rail button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.m === m.id);
+    if (b.dataset.m === m.id) {
+      const r = b.getBoundingClientRect();
+      if (r.width) stage.setRail(((r.left + r.width / 2) / innerWidth) * 2 - 1, ((r.top + r.height / 2) / innerHeight) * 2 - 1);
+    }
+  });
   $$('[data-f].sw').forEach((b) => b.classList.toggle('on', b.dataset.f === f.id));
   $$('[data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === ti.id));
   $$('#rideTints button').forEach((b) => (b.querySelector('span')!.textContent = tx(byId(tints, b.dataset.t!).name)));
