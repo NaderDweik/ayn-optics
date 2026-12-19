@@ -257,12 +257,13 @@ export class Stage {
         uHead: { value: new THREE.Vector2() }, uSmile: { value: 0 },
         uHeadC: { value: RIG.c }, uHeadR: { value: RIG.r }, uNeck: { value: new THREE.Vector2(RIG.chinY, RIG.collarY) },
         uMouth: { value: MOUTH }, uCheek: { value: CHEEK }, uMouthW: { value: mouthW },
+        uLayer: { value: 0 }, uCut: { value: new THREE.Vector3(HEAD.centre[0], HEAD.chinY, HEAD.faceW) },
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform sampler2D map; uniform float uO; uniform float uT; uniform vec4 uHue; uniform float uZoom; varying vec2 vUv;
         uniform vec2 uSize; uniform vec2 uEyeC[2]; uniform vec2 uEyeAB[2]; uniform vec3 uIris[2]; uniform vec2 uLook; uniform float uBlink;
         uniform vec2 uHead; uniform float uSmile; uniform vec2 uHeadC; uniform vec2 uHeadR; uniform vec2 uNeck;
-        uniform vec2 uMouth[2]; uniform vec2 uCheek[2]; uniform float uMouthW;
+        uniform vec2 uMouth[2]; uniform vec2 uCheek[2]; uniform float uMouthW; uniform float uLayer; uniform vec3 uCut;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 tex(vec2 p){ return texture2D(map, vec2(p.x, uSize.y - p.y) / uSize).rgb; }
         // head nod (x = pitch, down +) and turn (y = yaw, right +): find where a pixel on the rotated head sphere came from
@@ -304,6 +305,25 @@ export class Stage {
         }
         void main(){
           vec2 P0 = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+          vec2 vq = vUv - vec2(0.62, 0.5);
+          float vig = 1.0 - dot(vq, vq) * (0.9 - uZoom * 0.5);
+          float grain = (h(vUv * 900.0 + fract(uT) * 37.0) - 0.5) * 0.018;
+          if (uLayer < 0.5) {
+            // the backdrop without him: the sun disc and its glow, redrawn from measurements of the picture
+            float d = distance(P0, vec2(1064.0, 339.0)) / 375.0;
+            vec3 sunTop = vec3(0.965, 0.19, 0.067), sunBot = vec3(0.937, 0.11, 0.06);
+            vec3 sun = mix(sunTop, sunBot, smoothstep(-0.6, 0.9, (P0.y - 339.0) / 375.0));
+            vec3 hue = uHue.rgb * 0.97;
+            sun = mix(sun, hue, uHue.w);
+            float disc = smoothstep(1.0 + 0.004, 1.0 - 0.004, d);
+            float glow = 0.19 * exp(-(d - 1.0) * 25.0) + 0.08 * exp(-(d - 1.0) * 3.5);
+            vec3 bg = vec3(0.043, 0.043, 0.059);
+            vec3 col = mix(bg + sun * glow * step(1.0, d) * 1.4, sun, disc);
+            col = pow(col, vec3(2.2)) * 1.18 * vig + grain;
+            float edge = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.97, vUv.y);
+            gl_FragColor = vec4(mix(vec3(0.0032, 0.0027, 0.0027), max(col, 0.0), uO * edge), 1.0);
+            return;
+          }
           // sample where the content came from: head rotation, then the smile
           vec2 P = headSrc(P0);
           P -= smileDisp(P);
@@ -336,13 +356,18 @@ export class Stage {
           float w = smoothstep(0.5, 0.3, gr) * smoothstep(0.04, 0.16, c.r) * back * uHue.w;
           c = mix(c, uHue.rgb * c.r * 1.15, w);
           c *= 1.18; // the texture is already linear; lift it a little for the tone mapper
-          // film grain + vignette
-          c += (h(vUv * 900.0 + fract(uT) * 37.0) - 0.5) * 0.018;
-          vec2 q = vUv - vec2(0.62, 0.5);
-          c *= 1.0 - dot(q, q) * (0.9 - uZoom * 0.5);
-          // opaque (drawn first, under the glasses); fade against the studio background
+          c = c * vig + grain;
+          // him only (person mask in alpha); the jacket layer is the part below the collar line
+          float a = smoothstep(0.93, 0.66, tx.a);
+          if (uLayer > 1.5) {
+            float off = abs(P0.x - uCut.x) / uCut.z;
+            float cut = uCut.y + uCut.z * 0.1 - uCut.z * 0.32 * smoothstep(0.32, 0.72, off);
+            a *= smoothstep(cut - 6.0, cut + 6.0, P0.y);
+          }
           float edge = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.97, vUv.y);
-          gl_FragColor = vec4(mix(vec3(0.0032, 0.0027, 0.0027), max(c, 0.0), uO * edge), 1.0);
+          a *= uO * edge;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(max(c, 0.0), a);
         }`,
     });
     this.portrait = new THREE.Mesh(new THREE.PlaneGeometry(IA, 1), this.portraitMat);
@@ -365,7 +390,10 @@ export class Stage {
     hg.setAttribute('aW', new THREE.BufferAttribute(wts, 1));
     hg.setIndex(HEAD.i);
     this.headMat = new THREE.ShaderMaterial({
-      uniforms: { ...this.portraitMat.uniforms, uRot: { value: new THREE.Matrix3() }, uC: { value: HEAD_C } },
+      uniforms: { ...this.portraitMat.uniforms, uLayer: { value: 1 }, uRot: { value: new THREE.Matrix3() }, uC: { value: HEAD_C } },
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute float aW; uniform mat3 uRot; uniform vec3 uC; varying vec2 vUv;
         void main(){ vec3 p = position; p = mix(p, uC + uRot * (p - uC), aW); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
       fragmentShader: this.portraitMat.fragmentShader,
@@ -374,6 +402,21 @@ export class Stage {
     headMesh.renderOrder = -9;
     headMesh.frustumCulled = false;
     this.faceGroup.add(headMesh);
+    // jacket + collar: still, in front of the neck, so the chin can tuck behind it
+    const jacketMat = new THREE.ShaderMaterial({
+      uniforms: { ...this.portraitMat.uniforms, uLayer: { value: 2 } },
+      vertexShader: this.portraitMat.vertexShader,
+      fragmentShader: this.portraitMat.fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    const jacket = new THREE.Mesh(this.portrait.geometry, jacketMat);
+    jacket.renderOrder = -8;
+    jacket.position.z = 0.2;
+    this.faceGroup.add(jacket);
     // worn glasses + their soft shadow on the face + an invisible head that hides the temples
     this.camera.add(this.wearHolder);
     this.wearHolder.add(this.wear.group);
@@ -611,8 +654,8 @@ export class Stage {
     look.y = damp(look.y, THREE.MathUtils.clamp(-ly * 1.2, -0.6, 1) * hold, 7, dt);
     // head: a soft spring towards the pointer. Nods down a lot (towards the frames rail), up a little, turns a little
     // keep the head inside the range one picture can honestly show; the eyes do the rest
-    const tp = THREE.MathUtils.clamp(-ly * 0.13, -0.05, 0.12) * hold + Math.sin(t * 0.6) * 0.006;
-    const ty = THREE.MathUtils.clamp(lx * 0.17, -0.17, 0.17) * hold + Math.sin(t * 0.37) * 0.008;
+    const tp = THREE.MathUtils.clamp(-ly * 0.24, -0.08, 0.24) * hold + Math.sin(t * 0.6) * 0.008;
+    const ty = THREE.MathUtils.clamp(lx * 0.26, -0.26, 0.26) * hold + Math.sin(t * 0.37) * 0.01;
     const K = 12;
     const C = 2 * Math.sqrt(K) * 0.95;
     this.headV.x += ((tp - this.headP.x) * K - this.headV.x * C) * dt;
