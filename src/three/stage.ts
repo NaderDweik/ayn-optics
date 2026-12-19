@@ -391,8 +391,8 @@ export class Stage {
     this.wearShadow.renderOrder = -6;
     this.wearHolder.add(this.wearShadow);
     const head = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({ colorWrite: false }));
-    head.scale.set(0.6, 0.85, 0.95);
-    head.position.set(0, -0.12, -1.02);
+    head.scale.set(0.7, 1.0, 1.08);
+    head.position.set(0, -0.08, -1.12);
     head.renderOrder = -1;
     this.wearHolder.add(head);
     this.wearHolder.visible = false;
@@ -710,11 +710,13 @@ export class Stage {
     }
     this.renderer.domElement.style.visibility = 'visible';
     const k = 5;
-    for (const key of ['shiftX', 'shiftY', 'dist', 'rotY', 'rotX', 'explode', 'fold', 'parallax', 'engraveView', 'spin', 'sun', 'offX', 'offY', 'face', 'zoom'] as const) c[key] = this.snap ? w[key] : damp(c[key], w[key], k, dt);
+    for (const key of ['shiftX', 'shiftY', 'dist', 'rotY', 'rotX', 'explode', 'fold', 'parallax', 'engraveView', 'spin', 'sun', 'offX', 'offY', 'zoom'] as const) c[key] = this.snap ? w[key] : damp(c[key], w[key], k, dt);
     c.dragY = damp(c.dragY, w.dragY, 9, dt);
     c.dragX = damp(c.dragX, w.dragX, 9, dt);
     c.ride = damp(c.ride, w.ride, 8, dt);
     c.lift = this.snap ? w.lift : damp(c.lift, w.lift, 3.2, dt);
+    // the portrait fades in gently but leaves quickly (never lingers over the craft section)
+    c.face = this.snap || w.face < c.face - 0.5 ? w.face : damp(c.face, w.face, w.face > c.face ? 4 : 14, dt);
     this.kick = damp(this.kick, 0, 2.6, dt);
     c.speed = damp(c.speed, w.speed, 3, dt);
     this.pointerS.lerp(this.pointer, 1 - Math.exp(-4 * dt));

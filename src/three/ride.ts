@@ -94,7 +94,7 @@ export class Ride {
     // land stops at the sea wall (x = 12.8); the sea takes the rest
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 2000), new THREE.MeshStandardMaterial({ color: '#07060a', roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(12.8 - 500, -0.01, 0);
+    ground.position.set(7.9 - 500, -0.01, 0);
     s.add(ground);
     const c = document.createElement('canvas');
     c.width = 256;
@@ -188,7 +188,7 @@ export class Ride {
     const dummy = new THREE.Object3D();
     for (let i = 0; i < farCount; i++) {
       const a = rand(-0.35, 1.25);
-      const r = rand(300, 460);
+      const r = rand(520, 720);
       dummy.position.set(Math.sin(a) * r, 0, -Math.cos(a) * r);
       const hero = Math.random() < 0.08;
       dummy.scale.set(rand(10, 26), hero ? rand(110, 170) : rand(30, 90), rand(10, 26));
@@ -221,7 +221,8 @@ export class Ride {
       tower.add(band);
     }
     tower.add(shaft, crown, spire, tip);
-    tower.position.set(150, 0, -380);
+    tower.position.set(260, 0, -600);
+    tower.scale.setScalar(1.5);
     s.add(tower);
 
     // the sea: dark water with glints, the sun's path and the skyline's lights mirrored in it
@@ -240,44 +241,48 @@ export class Ride {
           vec2 p = vW.xz * vec2(0.18, 0.06);
           float r = n(p + vec2(0.0, uTime * 0.25)) * 0.6 + n(p * 2.7 - vec2(uTime * 0.2, 0.0)) * 0.4;
           // sky reflection: horizon colours near, darker up close
-          float graze = pow(1.0 - abs(v.y), 5.0);
-          vec3 skyR = mix(vec3(0.75, 0.2, 0.32), vec3(1.0, 0.42, 0.18), smoothstep(0.85, 1.0, 1.0 - abs(v.y)));
-          vec3 c = mix(vec3(0.02, 0.015, 0.04), skyR * (0.55 + 0.45 * r), graze);
+          // mirror the dusk sky at the reflected angle, broken up by ripples
+          float ry = clamp(-v.y + (r - 0.5) * 0.06, 0.0, 1.0);
+          vec3 sk = mix(vec3(1.0, 0.42, 0.18), vec3(0.75, 0.12, 0.35), smoothstep(0.0, 0.12, ry));
+          sk = mix(sk, vec3(0.16, 0.05, 0.28), smoothstep(0.1, 0.35, ry));
+          float fres = 0.25 + 0.75 * pow(1.0 - abs(v.y), 3.0);
+          vec3 c = mix(vec3(0.01, 0.01, 0.025), sk * (0.7 + 0.5 * r), fres);
           // the sun's path: a bright column of broken light towards the sun
           vec3 sd = normalize(vec3(0.18, 0.0, -1.0));
           float az = dot(normalize(vec3(v.x, 0.0, v.z)), sd);
-          float path = smoothstep(0.985, 0.9995, az) * smoothstep(0.45, 0.85, r);
-          c += vec3(2.2, 0.7, 0.28) * path * (0.5 + far * 1.5);
-          // city light columns from across the bay
-          float cols = step(0.86, h(vec2(floor(atan(v.x, -v.z) * 140.0), 1.0))) * smoothstep(0.5, 0.9, r) * far;
-          c += vec3(1.0, 0.7, 0.4) * cols * 0.9;
+          float path = smoothstep(0.97, 0.999, az) * smoothstep(0.35, 0.8, r);
+          c += vec3(2.4, 0.8, 0.3) * path * (0.6 + far);
+          // city lights from across the bay, stretched into columns
+          float col = step(0.82, h(vec2(floor(atan(v.x, -v.z) * 180.0), 3.0)));
+          c += vec3(1.3, 0.85, 0.5) * col * smoothstep(0.55, 0.95, r) * smoothstep(0.15, 0.6, far) * 0.9;
           // close glints
-          c += vec3(0.9, 0.5, 0.35) * step(0.93, r) * (1.0 - far) * 0.4;
+          c += vec3(1.0, 0.6, 0.4) * smoothstep(0.9, 0.97, r) * (1.0 - far) * 0.5;
           gl_FragColor = vec4(c * uTint, 1.0);
         }`,
     });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), this.sea);
-    sea.position.set(713, -0.6, -500);
+    // the road runs on a causeway above the bay
+    sea.position.set(700, -8, -500);
     s.add(sea);
     // sea wall + railing streaming past
     const wallM = new THREE.MeshStandardMaterial({ color: '#3a3438', roughness: 0.8 });
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, LOOP * 2), wallM);
-    wall.position.set(12.2, 0.15, -LOOP / 2);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 8.6, LOOP * 2), wallM);
+    wall.position.set(7.6, -4.05, -LOOP / 2);
     s.add(wall);
     const railCount = 90;
-    const railG = new THREE.CylinderGeometry(0.04, 0.04, 1.1, 5);
-    railG.translate(0, 1.15, 0);
+    const railG = new THREE.CylinderGeometry(0.035, 0.035, 0.75, 5);
+    railG.translate(0, 0.6, 0);
     const rails = new THREE.InstancedMesh(railG, new THREE.MeshStandardMaterial({ color: '#8a8f99', metalness: 0.9, roughness: 0.3 }), railCount);
     const rz = new Float32Array(railCount);
     const rMats: THREE.Matrix4[] = [];
     for (let i = 0; i < railCount; i++) {
-      rMats.push(new THREE.Matrix4().makeTranslation(12.2, 0, 0));
+      rMats.push(new THREE.Matrix4().makeTranslation(7.6, 0, 0));
       rz[i] = -(i / railCount) * LOOP;
     }
     s.add(rails);
     this.instanced.push({ mesh: rails, z: rz, speed: 1, mats: rMats });
     const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, LOOP * 2, 6).rotateX(Math.PI / 2), rails.material as THREE.Material);
-    topRail.position.set(12.2, 1.72, -LOOP / 2);
+    topRail.position.set(7.6, 0.97, -LOOP / 2);
     s.add(topRail);
 
     // street lights
@@ -632,7 +637,8 @@ export class Ride {
     const vib = Math.min(speed / 40, 1);
     const rush = Math.max(0, (speed - 60) / 50);
     cam.position.y = 1.25 + Math.sin(this.time * 31) * 0.004 * vib;
-    cam.rotation.set(my * 0.12 + Math.sin(this.time * 23) * 0.0015 * vib, -mx * 0.22, lean, 'YXZ');
+    // a slight look out across the bay
+    cam.rotation.set(my * 0.12 + Math.sin(this.time * 23) * 0.0015 * vib, -mx * 0.22 - 0.16, lean, 'YXZ');
     cam.fov = 58 + vib * 10 + rush * 14;
     cam.updateProjectionMatrix();
   }
