@@ -498,15 +498,18 @@ const prog = (el: HTMLElement) => {
 
 function heroState(mobile: boolean, sx: number): void {
   W.mode = 'studio';
-  W.shiftX = mobile ? 0 : 0.2 * sx;
-  W.shiftY = mobile ? 0.27 : 0.02;
+  W.face = 1;
+  W.zoom = 0;
+  W.lift = 0;
+  W.shiftX = 0;
+  W.shiftY = 0;
   W.dist = mobile ? 7.2 : 4.4;
   W.rotY = -0.55 * sx;
   W.rotX = 0.1;
   W.explode = 0;
   W.fold = 0;
   W.parallax = 1;
-  W.sun = 1;
+  W.sun = 0;
   W.spin = 0;
   W.engraveView = 0;
   W.offX = 0;
@@ -535,6 +538,9 @@ stage.onFrame = () => {
     });
   }
   stage.snap = false;
+  W.face = 0;
+  W.zoom = 0;
+  W.lift = 0;
   let diveO = 0;
   let diveBg = '';
   let hudOn = false;
@@ -554,27 +560,21 @@ stage.onFrame = () => {
     const p = ride.p;
     if (p < DIVE) {
       // dive into the right lens
+      // push in on his face, he takes the glasses off towards you, then into the lens
       heroState(mobile, sx);
-      const q = ease(p / DIVE);
-      const m = byId(models, cfg.model);
-      const cx = m.bridge / 2 + m.lens.w + m.rim * 1.2;
-      W.dist = lerp(mobile ? 7.2 : 4.4, 0.3, q);
-      W.offX = -cx * q * sx;
-      W.offY = 0;
-      W.rotY = lerp(-0.55 * sx, 0, q);
-      W.rotX = lerp(0.1, 0, q);
-      W.shiftX = lerp(W.shiftX, 0, q);
-      W.shiftY = lerp(W.shiftY, 0, q);
-      W.sun = 1 - q;
+      const q = p / DIVE;
+      W.zoom = ease(Math.min(1, q / 0.5));
+      W.lift = q < 0.25 ? 0 : 2 * ease((q - 0.25) / 0.75);
       W.parallax = 1 - q;
       stage.snap = p > 0.002;
-      diveO = smooth(0.5, 1, p / DIVE);
+      diveO = smooth(0.82, 1, q);
     } else if (p >= EXIT) {
       // pull back out of the lens into the studio, landing on the craft view
       const q = ease(1 - (p - EXIT) / (1 - EXIT));
       const m = byId(models, cfg.model);
       const cx = m.bridge / 2 + m.lens.w + m.rim * 1.2;
       heroState(mobile, sx);
+      W.face = 0;
       W.shiftX = 0;
       W.shiftY = mobile ? 0.02 : -0.02;
       W.dist = lerp(mobile ? 9.5 : 4.9, 0.3, q);

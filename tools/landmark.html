@@ -1,0 +1,9 @@
+<!doctype html><html><body><img id="i" src="../src/assets/hero-man.webp"><script type="module">
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+const img = document.getElementById('i'); await img.decode();
+const fs = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm');
+const lm = await FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 1, outputFacialTransformationMatrixes: true });
+const r = lm.detect(img);
+const f = r.faceLandmarks[0];
+window.result = { w: img.naturalWidth, h: img.naturalHeight, pts: Object.fromEntries([33,133,263,362,10,152,1,168,6,234,454,159,145,386,374,468,469,471,473,474,476].map(i => [i, [f[i].x, f[i].y, f[i].z]])), m: Array.from(r.facialTransformationMatrixes[0].data) };
+</script></body></html>

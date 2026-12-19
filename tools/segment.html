@@ -1,0 +1,15 @@
+<!doctype html><html><body><img id="i" src="../src/assets/hero-man.webp"><script type="module">
+// Person mask for the hero portrait (stored in the image's alpha so only the backdrop changes colour)
+import { ImageSegmenter, FilesetResolver } from '@mediapipe/tasks-vision';
+const img = document.getElementById('i'); await img.decode();
+const fs = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm');
+const seg = await ImageSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputConfidenceMasks: true });
+const r = seg.segment(img);
+const bg = r.confidenceMasks[0];
+const w = bg.width, h = bg.height, d = bg.getAsFloat32Array();
+const c = document.createElement('canvas'); c.width = w; c.height = h;
+const x = c.getContext('2d'); const id = x.createImageData(w, h);
+for (let i = 0; i < w * h; i++) { const v = Math.round((1 - d[i]) * 255); id.data[i*4] = id.data[i*4+1] = id.data[i*4+2] = v; id.data[i*4+3] = 255; }
+x.putImageData(id, 0, 0);
+window.result = c.toDataURL('image/png');
+</script></body></html>

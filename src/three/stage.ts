@@ -10,6 +10,43 @@ import { Glasses } from './glasses';
 import { studioEnvironment } from './env';
 import { Ride } from './ride';
 import { byId, finishes, models, tints, type Config } from '../data';
+import { FACE } from './face';
+import manUrl from '../assets/hero-man.webp';
+
+// the portrait's face pose in image units (x right, y up, 1 = image height), same maths as the live try-on
+const IA = FACE.w / FACE.h;
+const FP = (i: number) => {
+  const p = FACE.pts[i];
+  return new THREE.Vector3((p[0] - 0.5) * IA, 0.5 - p[1], -p[2] * IA);
+};
+const FACE_POSE = (() => {
+  const eyes = FP(33).add(FP(133)).add(FP(263)).add(FP(362)).multiplyScalar(0.25);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().fromArray(FACE.m));
+  const Z = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  const Y = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+  const s = FP(33).distanceTo(FP(263)) / 0.85;
+  const pos = eyes.clone().add(Z.multiplyScalar(0.06 * s)).add(Y.multiplyScalar(0.045 * s));
+  return { pos, q, s, eyes };
+})();
+const px = (i: number) => new THREE.Vector2(FACE.pts[i][0] * FACE.w, FACE.pts[i][1] * FACE.h);
+/** each eye: opening centre + half-axes, iris centre + radius (pixels) */
+const EYES = ([[33, 133, 159, 145, 468, 469, 471], [263, 362, 386, 374, 473, 474, 476]] as const).map(([c1, c2, up, lo, ic, i1, i2]) => {
+  const a = px(c1), b = px(c2), u = px(up), l = px(lo), iris = px(ic);
+  return {
+    c: new THREE.Vector2((a.x + b.x) / 2, (u.y + l.y) / 2),
+    ab: new THREE.Vector2(Math.abs(a.x - b.x) * 0.47, Math.abs(l.y - u.y) * 0.56),
+    iris: new THREE.Vector3(iris.x, iris.y, px(i1).distanceTo(px(i2)) / 2),
+  };
+});
+
+/** sun disc colour per tint, as a pure hue (ember keeps the photo as shot) */
+const SUN_HUE: Record<string, [number, number, number, number]> = {
+  ember: [1, 0.3, 0.12, 0],
+  ice: [0.12, 0.5, 1, 1],
+  smoke: [0.45, 0.62, 0.42, 1],
+  amber: [1, 0.62, 0.1, 1],
+  clear: [0.62, 0.74, 1, 1],
+};
 
 export type Mode = 'studio' | 'ride' | 'off';
 
@@ -44,6 +81,10 @@ export interface Want {
   /** move the product itself (used to aim the camera into one lens) */
   offX: number;
   offY: number;
+  /** hero portrait: visibility, push-in towards the face, glasses taken off (0 on face, 1 held up, 2 into the lens) */
+  face: number;
+  zoom: number;
+  lift: number;
 }
 
 const lerp = THREE.MathUtils.lerp;
@@ -66,7 +107,7 @@ export class Stage {
   readonly pov = new Glasses(true);
   readonly ride: Ride;
   readonly pivot = new THREE.Group();
-  readonly want: Want = { mode: 'studio', shiftX: 0.2, shiftY: 0, dist: 4.4, rotY: -0.5, rotX: 0.08, explode: 0, fold: 0, dragY: 0, dragX: 0, parallax: 1, ride: 0, speed: 0, engraveView: 0, spin: 0, sun: 1, offX: 0, offY: 0, compare: -1 };
+  readonly want: Want = { mode: 'studio', shiftX: 0.2, shiftY: 0, dist: 4.4, rotY: -0.5, rotX: 0.08, explode: 0, fold: 0, dragY: 0, dragX: 0, parallax: 1, ride: 0, speed: 0, engraveView: 0, spin: 0, sun: 1, offX: 0, offY: 0, compare: -1, face: 0, zoom: 0, lift: 0 };
   private cur = { ...this.want };
   private composer: EffectComposer;
   private renderPass: RenderPass;
@@ -87,6 +128,16 @@ export class Stage {
   private maxPR = 1;
   private lensOpacity = 1;
   private sweepU = { uSweep: { value: -1 }, uRes: { value: new THREE.Vector2(1, 1) } };
+  // hero portrait
+  readonly wear = new Glasses();
+  private faceGroup = new THREE.Group();
+  private portrait: THREE.Mesh;
+  private portraitMat: THREE.ShaderMaterial;
+  private wearHolder = new THREE.Group();
+  private wearShadow: THREE.Mesh;
+  private faceReady = 0;
+  private kick = 0;
+  private hueTarget = new THREE.Vector4(1, 0.3, 0.12, 0);
   private sunTarget = [new THREE.Color(0.42, 0.03, 0.02), new THREE.Color(0.62, 0.1, 0.04)];
 
   private setPR(pr: number): void {
@@ -161,6 +212,93 @@ export class Stage {
     this.sun.position.set(0.25, 0.25, -3.2);
     this.studio.add(this.sun);
 
+    // ---- hero portrait: a painted campaign photo with real 3D glasses fitted to the face ----
+    this.studio.add(this.camera);
+    this.camera.add(this.faceGroup);
+    const tex = new THREE.TextureLoader().load(manUrl, () => (this.faceReady = 1));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.portraitMat = new THREE.ShaderMaterial({
+      transparent: false,
+      depthWrite: false,
+      depthTest: false,
+      uniforms: {
+        map: { value: tex }, uO: { value: 0 }, uT: { value: 0 }, uHue: { value: new THREE.Vector4(1, 0.3, 0.12, 0) }, uZoom: { value: 0 },
+        uSize: { value: new THREE.Vector2(FACE.w, FACE.h) },
+        uEyeC: { value: EYES.map((e) => e.c) }, uEyeAB: { value: EYES.map((e) => e.ab) }, uIris: { value: EYES.map((e) => e.iris) },
+        uLook: { value: new THREE.Vector2() }, uBlink: { value: 0 },
+      },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform sampler2D map; uniform float uO; uniform float uT; uniform vec4 uHue; uniform float uZoom; varying vec2 vUv;
+        uniform vec2 uSize; uniform vec2 uEyeC[2]; uniform vec2 uEyeAB[2]; uniform vec3 uIris[2]; uniform vec2 uLook; uniform float uBlink;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        vec3 tex(vec2 p){ return texture2D(map, vec2(p.x, uSize.y - p.y) / uSize).rgb; }
+        void main(){
+          vec4 tx = texture2D(map, vUv);
+          vec3 c = tx.rgb;
+          // eyes follow the pointer: inside each eye opening the iris slides, the white fills in behind it, lids stay put
+          vec2 P = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+          for (int i = 0; i < 2; i++) {
+            vec2 q = (P - uEyeC[i]) / uEyeAB[i];
+            float inside = smoothstep(1.0, 0.82, length(q));
+            if (inside <= 0.0) continue;
+            vec3 ir = uIris[i];
+            vec2 o = uLook * vec2(ir.z * 0.5, ir.z * 0.2);
+            vec3 white = mix(tex(vec2(uEyeC[i].x - uEyeAB[i].x * 0.72, ir.y)), tex(vec2(uEyeC[i].x + uEyeAB[i].x * 0.72, ir.y)), 0.5);
+            float nowIris = smoothstep(ir.z + 0.8, ir.z - 0.8, distance(P, ir.xy + o));
+            float wasIris = smoothstep(ir.z + 1.5, ir.z - 0.5, distance(P, ir.xy));
+            vec3 e = mix(c, white, wasIris);
+            e = mix(e, tex(P - o), nowIris);
+            // blink: the upper lid sweeps down
+            vec3 lid = tex(vec2(uEyeC[i].x, uEyeC[i].y - uEyeAB[i].y * 1.9)) * 0.85;
+            float shut = step(q.y, -1.0 + 2.2 * uBlink);
+            e = mix(e, lid, shut);
+            c = mix(c, e, inside);
+          }
+          // alpha holds the person mask: 1 = backdrop, ~0.5 = him (tools/segment.html)
+          float back = smoothstep(0.62, 0.95, tx.a);
+          // the sun and red rim light follow the lens tint
+          // pure red-orange (sun, rim light) has little green next to red; skin keeps far more
+          float gr = c.g / (c.r + 1e-4);
+          float w = smoothstep(0.5, 0.3, gr) * smoothstep(0.04, 0.16, c.r) * back * uHue.w;
+          c = mix(c, uHue.rgb * c.r * 1.15, w);
+          c *= 1.18; // the texture is already linear; lift it a little for the tone mapper
+          // film grain + vignette
+          c += (h(vUv * 900.0 + fract(uT) * 37.0) - 0.5) * 0.018;
+          vec2 q = vUv - vec2(0.62, 0.5);
+          c *= 1.0 - dot(q, q) * (0.9 - uZoom * 0.5);
+          // opaque (drawn first, under the glasses); fade against the studio background
+          float edge = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.97, vUv.y);
+          gl_FragColor = vec4(mix(vec3(0.0032, 0.0027, 0.0027), max(c, 0.0), uO * edge), 1.0);
+        }`,
+    });
+    this.portrait = new THREE.Mesh(new THREE.PlaneGeometry(IA, 1), this.portraitMat);
+    this.portrait.renderOrder = -10;
+    this.faceGroup.add(this.portrait);
+    // worn glasses + their soft shadow on the face + an invisible head that hides the temples
+    this.camera.add(this.wearHolder);
+    this.wearHolder.add(this.wear.group);
+    const shc = document.createElement('canvas');
+    shc.width = 128;
+    shc.height = 64;
+    const sg = shc.getContext('2d')!;
+    const sgr = sg.createRadialGradient(64, 32, 4, 64, 32, 60);
+    sgr.addColorStop(0, 'rgba(0,0,0,0.75)');
+    sgr.addColorStop(1, 'rgba(0,0,0,0)');
+    sg.fillStyle = sgr;
+    sg.fillRect(0, 0, 128, 64);
+    this.wearShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.75), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shc), transparent: true, depthWrite: false, opacity: 0.4 }));
+    this.wearShadow.position.set(0, -0.09, -0.05);
+    this.wearShadow.renderOrder = -6;
+    this.wearHolder.add(this.wearShadow);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({ colorWrite: false }));
+    head.scale.set(0.6, 0.85, 0.95);
+    head.position.set(0, -0.12, -1.02);
+    head.renderOrder = -1;
+    this.wearHolder.add(head);
+    this.wearHolder.visible = false;
+    this.faceGroup.visible = false;
+
     this.ride = new Ride(this.light);
     this.ride.scene.environment = this.studio.environment;
     this.ride.camera.add(this.pov.group);
@@ -220,7 +358,13 @@ export class Stage {
     if (rebuild || prev.model !== c.model) {
       this.glasses.build(m);
       this.pov.build(m);
+      this.wear.build(m);
+      if (!rebuild) this.kick = 1;
     }
+    this.wear.setFinish(byId(finishes, c.finish));
+    this.wear.setTint(byId(tints, c.tint));
+    this.wear.setEngraving(c.engraving);
+    this.hueTarget.set(...(SUN_HUE[c.tint] ?? SUN_HUE.ember));
     this.glasses.setFinish(byId(finishes, c.finish));
     this.pov.setFinish(byId(finishes, c.finish));
     this.glasses.setTint(byId(tints, c.tint));
@@ -326,6 +470,79 @@ export class Stage {
     return cv.toDataURL('image/webp', 0.9);
   }
 
+  /** place the portrait to cover the screen and fit the worn glasses on the face */
+  private heroPortrait(c: Want, t: number, dt: number): void {
+    const vis = c.face * this.faceReady;
+    this.faceGroup.visible = this.wearHolder.visible = vis > 0.01;
+    this.pivot.visible = vis < 0.6;
+    if (!this.faceGroup.visible) return;
+    const D = 6;
+    const hF = 2 * D * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const wF = hF * this.camera.aspect;
+    const tall = this.camera.aspect < 1;
+    // wide screens: cover; tall screens: smaller, at the top, copy underneath
+    const S0 = tall ? Math.max(hF * 0.6, (wF * 1.25) / IA) : Math.max(hF, wF / IA) * 1.02;
+    const z = c.zoom;
+    const S = S0 * (1 + z * z * 2.2) * (1 + Math.sin(t * 0.4) * 0.004);
+    const fe = FACE_POSE.eyes;
+    // where the eyes should be on screen: as shot on wide screens, centred high on tall ones, centre when zooming in
+    const tx0 = tall ? 0 : fe.x * S;
+    const ty0 = tall ? hF * 0.27 : fe.y * S;
+    let gx = lerp(tx0, 0, z) - fe.x * S + this.pointerS.x * -0.04 * (1 - z);
+    let gy = lerp(ty0, hF * 0.04, z) - fe.y * S + this.pointerS.y * 0.025 * (1 - z);
+    const mx = Math.max(0, (IA * S - wF) / 2);
+    const my = Math.max(0, (S - hF) / 2);
+    gx = THREE.MathUtils.clamp(gx, -mx, mx);
+    if (!tall) gy = THREE.MathUtils.clamp(gy, -my, my);
+    this.faceGroup.position.set(gx, gy, -D);
+    this.faceGroup.scale.setScalar(S);
+    this.portraitMat.uniforms.uO.value = Math.min(1, vis * 1.2);
+    this.portraitMat.uniforms.uT.value = t;
+    this.portraitMat.uniforms.uZoom.value = z;
+    // where are his eyes on screen (NDC), and where is the pointer relative to them
+    const ex = (gx + fe.x * S) / (wF / 2);
+    const ey = (gy + fe.y * S) / (hF / 2);
+    const lx = THREE.MathUtils.clamp((this.pointer.x - ex) * 0.9, -1, 1);
+    const ly = THREE.MathUtils.clamp((-this.pointer.y - ey) * 1.1, -1, 1);
+    const look = this.portraitMat.uniforms.uLook.value as THREE.Vector2;
+    look.x = damp(look.x, lx, 9, dt);
+    look.y = damp(look.y, -ly, 9, dt);
+    // a blink every few seconds (double blink now and then)
+    const bp = t % 4.7;
+    const bl = (x: number) => Math.max(0, 1 - Math.abs(x) / 0.075);
+    this.portraitMat.uniforms.uBlink.value = bl(bp - 0.1) + (Math.floor(t / 4.7) % 3 === 2 ? bl(bp - 0.38) : 0);
+    (this.portraitMat.uniforms.uHue.value as THREE.Vector4).lerp(this.hueTarget, 1 - Math.exp(-3 * dt));
+
+    // on the face
+    const fp = FACE_POSE;
+    const onPos = new THREE.Vector3(gx + fp.pos.x * S, gy + fp.pos.y * S, -D + fp.pos.z * S);
+    const onScale = fp.s * S;
+    const L = Math.max(0, c.lift);
+    const k = Math.sin(this.kick * Math.PI);
+    const L1 = Math.min(1, L + k * 0.18);
+    const e = L1 * L1 * (3 - 2 * L1);
+    // held up in front of the camera
+    const m = byId(models, this.config.model);
+    const cx = m.bridge / 2 + m.lens.w + m.rim * 1.2;
+    const upPos = new THREE.Vector3(0, -0.02, -2.6);
+    const pos = onPos.lerp(upPos, e);
+    let scl = lerp(onScale, 1, e);
+    const q = fp.q.clone().slerp(new THREE.Quaternion(), e);
+    q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(e * Math.PI) * 0.35, Math.sin(e * Math.PI) * -0.6 + this.kick * this.kick * Math.PI * 2, Math.sin(e * Math.PI) * 0.12)));
+    // then into one lens
+    if (L > 1) {
+      const d = Math.min(1, L - 1);
+      const de = d * d * (3 - 2 * d);
+      pos.set(-cx * de, -0.02 * (1 - de), lerp(-2.6, -0.3, de));
+      scl = 1;
+    }
+    this.wearHolder.position.copy(pos);
+    this.wearHolder.quaternion.copy(q);
+    this.wearHolder.scale.setScalar(scl);
+    (this.wearShadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - e) * vis;
+    this.wear.lensMat.opacity = this.lensOpacity;
+  }
+
   /** project an anchor of the product to screen pixels */
   project(name: string): { x: number; y: number; ok: boolean } {
     const a = this.glasses.anchors[name];
@@ -338,6 +555,8 @@ export class Stage {
 
   /** fly the product in from far away with the temples folded */
   intro(): void {
+    this.cur.lift = 1.35;
+    this.cur.face = 0;
     this.cur.dist = 11;
     this.cur.fold = 1;
     this.cur.rotY = -3.4;
@@ -373,10 +592,12 @@ export class Stage {
     }
     this.renderer.domElement.style.visibility = 'visible';
     const k = 5;
-    for (const key of ['shiftX', 'shiftY', 'dist', 'rotY', 'rotX', 'explode', 'fold', 'parallax', 'engraveView', 'spin', 'sun', 'offX', 'offY'] as const) c[key] = this.snap ? w[key] : damp(c[key], w[key], k, dt);
+    for (const key of ['shiftX', 'shiftY', 'dist', 'rotY', 'rotX', 'explode', 'fold', 'parallax', 'engraveView', 'spin', 'sun', 'offX', 'offY', 'face', 'zoom'] as const) c[key] = this.snap ? w[key] : damp(c[key], w[key], k, dt);
     c.dragY = damp(c.dragY, w.dragY, 9, dt);
     c.dragX = damp(c.dragX, w.dragX, 9, dt);
     c.ride = damp(c.ride, w.ride, 8, dt);
+    c.lift = this.snap ? w.lift : damp(c.lift, w.lift, 3.2, dt);
+    this.kick = damp(this.kick, 0, 2.6, dt);
     c.speed = damp(c.speed, w.speed, 3, dt);
     this.pointerS.lerp(this.pointer, 1 - Math.exp(-4 * dt));
 
@@ -436,6 +657,7 @@ export class Stage {
     (this.sunMat.uniforms.uC2.value as THREE.Color).lerp(this.sunTarget[1], 1 - Math.exp(-3 * dt));
     this.sunMat.uniforms.uT.value = t;
     this.sun.visible = c.sun > 0.01;
+    this.heroPortrait(c, t, dt);
     this.cmp.enabled = false;
     this.renderPass.scene = this.studio;
     this.renderPass.camera = this.camera;
