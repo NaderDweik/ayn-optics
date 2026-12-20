@@ -14,8 +14,10 @@ import ShotWorker from './shot-worker?worker';
 import { WalterHead, WALTER_FRAMES } from './walter';
 import { HeroHead, HEAD_FRAMES } from './head3d';
 
-/** the hero: Walter, the real 3D bust (default); ?hero=3d for the other 3D head, ?hero=portrait for the old photo portrait */
-const HERO3D = new URLSearchParams(location.search).get('hero') ?? 'walter';
+/** the hero: Walter, the real 3D bust (official). */
+// The old heroes are kept in the code but switched off. To bring the switch back, use this line instead:
+// const HERO3D = new URLSearchParams(location.search).get('hero') ?? 'walter'; // ?hero=portrait: the old photo portrait, ?hero=3d: the other head scan
+const HERO3D: string = 'walter';
 export const WALTER_MODE = HERO3D === 'walter' || HERO3D === '3d';
 /** the frames the 3D head can wear */
 export const HERO3D_FRAMES = HERO3D === 'walter' ? WALTER_FRAMES : HEAD_FRAMES;

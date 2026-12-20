@@ -2,7 +2,7 @@
 
 An interactive 3D shop for a (fictional) sunglasses studio in Amman, built in code with three.js. The one exception is the hero, Walter: a 3D bust prepared in Blender (see below).
 
-- **Hero:** Walter, a real 3D bust in front of a red sun. He follows your cursor with his eyes, head and neck (spring joints, so the neck lags the head like a real one), blinks, and wears the frame you pick from the rail. `?hero=portrait` shows the earlier photo portrait.
+- **Hero:** Walter, a real 3D bust in front of a red sun. He follows your cursor with his eyes, head and neck (spring joints, so the neck lags the head like a real one), blinks, and wears the frame you pick from the rail.
 - **Scroll to ride:** the camera dives into the lens and you ride through a dusk city *wearing* the frame. You can switch the lens tint live.
 - **Craft:** the frame comes apart as you scroll, with labels that follow each part.
 - **Make yours:** drag to rotate. Choose the model, frame finish and lens. Laser engraving is shown on the temple in close-up. Fold and X-ray views.
