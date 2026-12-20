@@ -92,6 +92,7 @@ export const models: Model[] = [
   { id: 'aqaba', name: { en: 'Aqaba', ar: 'العقبة' }, kind: { en: 'Pilot double bridge', ar: 'طيار جسر مزدوج' }, price: 230, lens: L(0.27, 0.2, 3.4, { drop: 0.18, pinch: 0.08 }), rim: 0.012, acetate: false, doubleBridge: true, browBar: false, wrap: 0.14, bridge: 0.08, finish: 'titanium', tint: 'ice', weight: 18 },
   { id: 'jerash', name: { en: 'Jerash', ar: 'جرش' }, kind: { en: 'Bold acetate', ar: 'أسيتات عريض' }, price: 195, lens: L(0.26, 0.2, 3.6), rim: 0.036, acetate: true, doubleBridge: false, browBar: false, wrap: 0.1, bridge: 0.09, finish: 'crystal', tint: 'ember', weight: 29 },
   { id: 'dana', name: { en: 'Dana', ar: 'ضانا' }, kind: { en: 'Slim oval', ar: 'بيضاوي نحيف' }, price: 145, lens: L(0.24, 0.16, 2.2), rim: 0.008, acetate: false, doubleBridge: false, browBar: false, wrap: 0.1, bridge: 0.09, finish: 'gunmetal', tint: 'clear', weight: 12 },
+  { id: 'balad', name: { en: 'Balad', ar: 'البلد' }, kind: { en: 'Vintage round · hand-soldered', ar: 'دائري كلاسيكي · لحام يدوي' }, price: 175, lens: L(0.19, 0.19, 2), rim: 0.009, acetate: false, doubleBridge: false, browBar: false, wrap: 0.08, bridge: 0.13, finish: 'gold', tint: 'smoke', weight: 16 },
 ];
 
 export const byId = <T extends { id: string }>(list: T[], id: string): T => list.find((x) => x.id === id) ?? list[0];

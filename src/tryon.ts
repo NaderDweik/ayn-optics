@@ -5,7 +5,16 @@ import type { FaceLandmarker as FL } from '@mediapipe/tasks-vision';
 import { Glasses } from './three/glasses';
 import { studioEnvironment } from './three/env';
 import { byId, finishes, models, tints, type Config } from './data';
-import { t, tx } from './i18n';
+import { getLang, t, tx } from './i18n';
+import { makePoster } from './poster';
+
+const L = {
+  pd: { en: 'PD', ar: 'المسافة بين الحدقتين' },
+  mm: { en: 'mm', ar: 'مم' },
+  pdNote: { en: '±2 mm, for reference', ar: '±٢ مم، للاستئناس فقط' },
+  share: { en: 'Share poster', ar: 'شارك البوستر' },
+};
+const IRIS_MM = 11.7; // mean human horizontal visible iris diameter
 
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -34,6 +43,20 @@ export class TryOn {
   private shape: number[][] = [];
   private fitDone = false;
   private token = 0;
+  // head occluder (depth-only), refreshed from landmarks every frame
+  private occluder = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({ colorWrite: false }));
+  // video-driven reflection environment
+  private envScene = new THREE.Scene();
+  private envTex?: THREE.VideoTexture;
+  private envRT?: THREE.WebGLRenderTarget;
+  private studioTex?: THREE.Texture;
+  private envAt = 0;
+  // PD
+  private pdBuf: number[] = [];
+  private pdEl: HTMLElement;
+  private shareBtn: HTMLButtonElement;
+  private lastPhoto?: HTMLCanvasElement;
+  private faceBox?: { x0: number; y0: number; x1: number; y1: number };
 
   constructor(
     private getConfig: () => Config,
@@ -43,12 +66,31 @@ export class TryOn {
     this.camera.position.z = 10;
     this.scene.add(this.holder);
     this.holder.add(this.glasses.group);
-    // invisible head: hides the temples when they pass behind it
-    const head = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({ colorWrite: false }));
-    head.scale.set(0.6, 0.85, 0.95);
-    head.position.set(0, -0.12, -0.92);
-    head.renderOrder = -1;
-    this.holder.add(head);
+    // invisible head: depth-only, drawn BEFORE the glasses (renderOrder -10 < 0, opaque pass sorts by
+    // renderOrder first) so temples/hinges that fall behind it fail the depth test. It lives in scene
+    // space (not under the holder) and is refitted from the landmarks each frame.
+    this.occluder.renderOrder = -10;
+    this.occluder.visible = false;
+    this.occluder.frustumCulled = false;
+    this.scene.add(this.occluder);
+    this.pdEl = document.createElement('div');
+    this.pdEl.className = 'to-pd';
+    this.pdEl.hidden = true;
+    this.pdEl.style.cssText = 'position:absolute;left:16px;top:16px;z-index:3;font:500 13px var(--body,sans-serif);color:#f3efe9;background:rgba(10,9,9,.55);padding:8px 12px;border-radius:12px;backdrop-filter:blur(8px);line-height:1.35';
+    this.root.querySelector('.to-stage')!.appendChild(this.pdEl);
+    this.shareBtn = document.createElement('button');
+    this.shareBtn.type = 'button';
+    this.shareBtn.className = 'btn to-share';
+    this.shareBtn.hidden = true;
+    this.shareBtn.addEventListener('click', () => void this.share());
+    this.root.querySelector('.to-act')!.insertBefore(this.shareBtn, this.root.querySelector('.to-close'));
+    // reflection environment: studio dome behind, mirrored webcam patch on the +z (face-forward) hemisphere
+    const patch = new THREE.Mesh(
+      new THREE.SphereGeometry(8, 32, 16, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 0.62, 1.24),
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false }),
+    );
+    patch.name = 'video';
+    this.envScene.add(patch);
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#443333', 1.2));
     const key = new THREE.DirectionalLight('#ffffff', 1.5);
     key.position.set(0.5, 1, 2);
@@ -92,6 +134,7 @@ export class TryOn {
     this.glasses.setFinish(byId(finishes, c.finish));
     this.glasses.setTint(byId(tints, c.tint));
     this.glasses.setEngraving(c.engraving);
+    this.glasses.showTemples(true);
     this.root.querySelectorAll<HTMLButtonElement>('.to-models button').forEach((b) => {
       b.textContent = tx(byId(models, b.dataset.m!).name);
       b.classList.toggle('on', b.dataset.m === c.model);
@@ -115,7 +158,9 @@ export class TryOn {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.scene.environment = studioEnvironment(this.renderer);
+      this.studioTex = studioEnvironment(this.renderer);
+      this.scene.environment = this.studioTex;
+      this.envScene.background = this.studioTex;
     }
     this.sync();
     this.say('to.cam');
@@ -131,6 +176,13 @@ export class TryOn {
     }
     this.video.srcObject = this.stream;
     await this.video.play().catch(() => undefined);
+    if (!this.envTex) {
+      this.envTex = new THREE.VideoTexture(this.video);
+      this.envTex.colorSpace = THREE.SRGBColorSpace;
+      (this.envScene.getObjectByName('video') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.map = this.envTex;
+    }
+    this.envAt = 0;
+    this.pdBuf = [];
     this.layout();
     if (!this.landmarker) {
       this.say('to.load');
@@ -206,14 +258,74 @@ export class TryOn {
       this.holder.quaternion.copy(this.quat);
       this.holder.scale.setScalar(this.scl);
       this.holder.visible = true;
+      this.faceBox = { x0: Math.min(...[234, 454].map((i) => face[i].x)), x1: Math.max(...[234, 454].map((i) => face[i].x)), y0: face[10].y, y1: face[152].y };
+      this.fitHead(P, face, q);
+      this.measurePD(face, q);
       if (!this.fitDone) this.measure(P);
       if (!this.seen) this.say('');
       this.seen = true;
       this.miss = 0;
     } else if (this.seen && ++this.miss > 12) {
       this.holder.visible = false;
+      this.occluder.visible = false;
     }
+    this.updateEnv();
     this.renderer!.render(this.scene, this.camera);
+  }
+
+  /** fit the depth-only head ellipsoid: centre = ear midpoint pushed back 0.55 × face width along the face normal */
+  private fitHead(P: (i: number) => THREE.Vector3, face: { x: number; y: number }[], q: THREE.Quaternion): void {
+    void face;
+    const l = P(234);
+    const r = P(454);
+    const w = l.distanceTo(r);
+    const h = P(10).distanceTo(P(152));
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    this.occluder.position.copy(l.add(r).multiplyScalar(0.5)).addScaledVector(fwd, -0.55 * w);
+    this.occluder.quaternion.copy(q);
+    // x: just wider than the skull between the ears; y: cranium + jaw; z: front stays behind the hinges
+    this.occluder.scale.set(0.53 * w, 0.62 * h, 0.62 * w);
+    this.occluder.visible = true;
+  }
+
+  /**
+   * Pupillary distance. The visible human iris is ≈ 11.7 mm across (very low inter-person variance), so it is a
+   * built-in ruler: mm/px = 11.7 / irisPx, with irisPx averaged over both eyes and both axes (landmarks 469↔471,
+   * 470↔472 right; 474↔476, 475↔477 left; 468/473 are the centres). PD = |c468 − c473|px × mm/px.
+   * Pixels are taken in video space (x·W, y·H) so aspect is correct. Only sampled when frontal (|yaw| < 8°,
+   * otherwise the horizontal distance foreshortens); reported as the median of the last 30 samples.
+   */
+  private measurePD(face: { x: number; y: number }[], q: THREE.Quaternion): void {
+    if (face.length < 478) return;
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+    if (Math.abs(THREE.MathUtils.radToDeg(e.y)) >= 8) return;
+    const vw = this.video.videoWidth;
+    const vh = this.video.videoHeight;
+    const d = (a: number, b: number) => Math.hypot((face[a].x - face[b].x) * vw, (face[a].y - face[b].y) * vh);
+    const iris = (d(469, 471) + d(470, 472) + d(474, 476) + d(475, 477)) / 4;
+    if (iris < 4) return;
+    this.pdBuf.push((d(468, 473) / iris) * IRIS_MM);
+    if (this.pdBuf.length > 30) this.pdBuf.shift();
+    if (this.pdBuf.length < 10) return;
+    const m = [...this.pdBuf].sort((a, b) => a - b)[this.pdBuf.length >> 1];
+    const lg = getLang();
+    const n = Math.round(m);
+    const num = lg === 'ar' ? n.toLocaleString('ar-EG') : String(n);
+    this.pdEl.innerHTML = `${L.pd[lg]} <b>${num} ${L.mm[lg]}</b><br><span style="color:#9a948d;font-size:11px">${L.pdNote[lg]}</span>`;
+    this.pdEl.hidden = false;
+  }
+
+  /** every ~500 ms: 128px PMREM of (studio dome + mirrored webcam patch) → scene.environment */
+  private updateEnv(): void {
+    const now = performance.now();
+    if (!this.renderer || !this.envTex || document.hidden || now - this.envAt < 500) return;
+    this.envAt = now;
+    const rt = new THREE.PMREMGenerator(this.renderer);
+    const next = rt.fromScene(this.envScene, 0, 0.1, 100, { size: 128 });
+    rt.dispose();
+    this.envRT?.dispose();
+    this.envRT = next;
+    this.scene.environment = next.texture;
   }
 
   /** face proportions from landmarks, averaged, then a frame suggestion */
@@ -254,6 +366,7 @@ export class TryOn {
     g.drawImage(this.video, (w - vw * sc) / 2, (h - vh * sc) / 2, vw * sc, vh * sc);
     g.drawImage(this.canvas, 0, 0, w, h);
     g.setTransform(1, 0, 0, 1, 0, 0);
+    this.lastPhoto = this.cropFace(out, (w - vw * sc) / 2, vw * sc, (h - vh * sc) / 2, vh * sc);
     g.fillStyle = 'rgba(0,0,0,.35)';
     g.fillRect(0, h - 90, w, 90);
     g.fillStyle = '#fff';
@@ -264,6 +377,61 @@ export class TryOn {
     a.download = `ayn-${c.model}.png`;
     a.href = out.toDataURL('image/png');
     a.click();
+    this.shareBtn.textContent = L.share[getLang()];
+    this.shareBtn.hidden = false;
+  }
+
+  /** crop the clean snapshot to the face (hero aspect ≈ 952×880) */
+  private cropFace(src: HTMLCanvasElement, ox: number, dw: number, oy: number, dh: number): HTMLCanvasElement {
+    const f = this.faceBox;
+    const out = document.createElement('canvas');
+    let sx = 0;
+    let sy = 0;
+    let sw = src.width;
+    let sh = src.height;
+    if (f) {
+      // video-normalised → snapshot px (mirrored horizontally)
+      const cx = src.width - (ox + ((f.x0 + f.x1) / 2) * dw);
+      const cy = oy + ((f.y0 + f.y1) / 2) * dh;
+      const fh = (f.y1 - f.y0) * dh * 2.7;
+      const A = 952 / 880;
+      sh = Math.min(src.height, fh);
+      sw = Math.min(src.width, sh * A);
+      sh = sw / A;
+      sx = Math.max(0, Math.min(src.width - sw, cx - sw / 2));
+      sy = Math.max(0, Math.min(src.height - sh, cy - sh / 2));
+    }
+    out.width = Math.round(sw);
+    out.height = Math.round(sh);
+    out.getContext('2d')!.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  private async share(): Promise<void> {
+    if (!this.lastPhoto) return;
+    const c = this.getConfig();
+    const m = byId(models, c.model);
+    const lg = getLang();
+    const blob = await makePoster(this.lastPhoto, {
+      model: m.name[lg],
+      kind: `${m.kind[lg]} · ${byId(finishes, c.finish).name[lg]}`,
+      tint: byId(tints, c.tint).name[lg],
+      lang: lg,
+    });
+    const file = new File([blob], `ayn-${c.model}-poster.jpg`, { type: 'image/jpeg' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: `AYN · ${m.name[lg]}` });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
   private stop(): void {
@@ -277,6 +445,9 @@ export class TryOn {
     this.renderer?.setAnimationLoop(null);
     this.stop();
     this.holder.visible = false;
+    this.occluder.visible = false;
+    this.pdEl.hidden = true;
+    this.shareBtn.hidden = true;
     this.root.classList.remove('on');
     clearTimeout(this.hideT);
     this.hideT = window.setTimeout(() => {

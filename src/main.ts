@@ -8,6 +8,11 @@ import { applyLang, getLang, money, onLang, t, tx } from './i18n';
 import { Bag } from './bag';
 import { TryOn } from './tryon';
 import { Sound } from './audio';
+import { initMirror } from './mirror';
+import { initAmman } from './amman';
+import { initLensView } from './lensview';
+import { initLensDive } from './lensdive';
+import { initLensGrade, type TintId } from './lensgrade';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll(s)] as T[];
@@ -67,9 +72,12 @@ const toast = (s: string) => {
 const sound = new Sound();
 const bag = new Bag((c) => stage.snapshot(c, 320, 220), toast);
 
+const lensGrade = initLensGrade();
+lensGrade.setTint(cfg.tint as TintId, true);
 function setConfig(p: Partial<Config>, whirl = false): void {
   if (p.model || p.finish || p.tint) sound.tick(!!p.tint);
   Object.assign(cfg, p);
+  lensGrade.setTint(cfg.tint as TintId);
   stage.apply(cfg);
   localStorage.setItem('ayn-cfg', JSON.stringify(cfg));
   if (whirl) W.dragY += Math.PI * 2;
@@ -141,7 +149,26 @@ $('#foldBtn').addEventListener('click', () => {
   $('#foldBtn').textContent = t(folded ? 'cfg.unfold' : 'cfg.fold');
 });
 $('#xBtn').addEventListener('click', () => (xray = !xray));
-$('#addBag').addEventListener('click', () => bag.add({ ...cfg }));
+const addBtn = $<HTMLButtonElement>('#addBag');
+const madeFor = document.createElement('p');
+madeFor.className = 'made-for';
+madeFor.setAttribute('aria-live', 'polite');
+addBtn.parentElement!.appendChild(madeFor);
+let milling = false;
+addBtn.addEventListener('click', async () => {
+  if (milling) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || W.mode !== 'studio') return void bag.add({ ...cfg });
+  milling = true;
+  const snap = { ...cfg };
+  const g = byId(models, snap.model).weight;
+  await stage.mill(() => {
+    madeFor.textContent = getLang() === 'ar' ? `صُنعت لك · ${g.toLocaleString('ar-EG')} غ` : `Milled for you · ${g} g`;
+    madeFor.classList.add('on');
+    setTimeout(() => madeFor.classList.remove('on'), 1300);
+  });
+  bag.add(snap);
+  milling = false;
+});
 $('#shareBtn').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}#c=${[cfg.model, cfg.finish, cfg.tint, encodeURIComponent(cfg.engraving)].join('.')}`;
   try {
@@ -430,6 +457,14 @@ const tryOn = new TryOn(
 );
 $$('.js-try').forEach((b) => b.addEventListener('click', () => tryOn.open()));
 
+// ---------- he copies you + Amman right now ----------
+initMirror(stage, { button: $('#mirrorBtn') });
+if (import.meta.env.DEV) (window as unknown as { __stage: Stage }).__stage = stage;
+initAmman($('#amman'), (tint) => setConfig({ tint }));
+initLensDive($('.inside-sticky'));
+const lensView = initLensView({ getTint: () => cfg.tint, setTint: (tint) => setConfig({ tint }) });
+$$('.js-world').forEach((b) => b.addEventListener('click', () => lensView.open()));
+
 // ---------- sound ----------
 $('#sound').addEventListener('click', () => {
   const on = sound.toggle();
@@ -463,6 +498,7 @@ document.addEventListener('bag', (e) => ((e as CustomEvent).detail ? lenis.stop(
 const sec = {
   hero: $('#hero'),
   ride: $('#ride'),
+  inside: $('#inside'),
   craft: $('#craft'),
   conf: $('#configure'),
   shop: $('#shop'),
@@ -563,7 +599,11 @@ stage.onFrame = () => {
   if (y < lastY - 2) nav.classList.remove('hide');
   lastY = y;
 
-  if (ride.r.top > 0) {
+  const ins = sec.inside.getBoundingClientRect();
+  if (ins.top <= 0 && ins.bottom >= vh) {
+    // the lens dive has its own canvas covering the screen: rest the main stage
+    W.mode = 'off';
+  } else if (ride.r.top > 0) {
     heroState(mobile, sx);
   } else if (ride.r.bottom > vh * 0.5) {
     const p = ride.p;
@@ -596,6 +636,7 @@ stage.onFrame = () => {
       diveO = smooth(0.55, 1, q);
     } else {
       W.mode = 'ride';
+      W.ride = p;
       hudOn = true;
       const q = (p - DIVE) / (1 - DIVE);
       boost += ((boosting ? 1 : 0) - boost) * 0.06;
@@ -694,6 +735,12 @@ stage.onFrame = () => {
 };
 
 // ---------- tilt (phones) ----------
+// he smiles when a call to action is under the pointer
+document.querySelectorAll<HTMLElement>('.btn').forEach((b) => {
+  b.addEventListener('pointerenter', () => (stage.cheer = 1));
+  b.addEventListener('pointerleave', () => (stage.cheer = 0));
+});
+
 addEventListener('deviceorientation', (e) => {
   if (e.gamma == null || e.beta == null) return;
   stage.setPointer(clamp(e.gamma / 30, -1, 1), clamp((e.beta - 45) / 30, -1, 1));

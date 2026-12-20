@@ -57,13 +57,17 @@
       <!-- HERO -->
       <section id="hero" class="hero">
         <div class="hero-copy">
-          <p class="eyebrow" data-i18n="hero.eyebrow">Amman · Titanium · Since 2019</p>
+          <p class="eyebrow" id="heroEyebrow" data-i18n="hero.eyebrow">Amman · Titanium · Since 2019</p>
+          <div class="hero-amman" id="amman"></div>
           <h1 class="mega" data-i18n-html="hero.title">Your<br />turn.</h1>
           <p class="lead" data-i18n="hero.lead">Sunglasses cut from β-titanium and Italian acetate, finished by hand on Rainbow Street.</p>
           <div class="hero-cta">
             <a href="#configure" class="btn red" data-i18n="hero.cta">Make yours</a>
             <button type="button" class="btn line js-try"><span class="cam"></span><span data-i18n="to.btn">Try on, live</span></button>
             <a href="#ride" class="btn line"><span class="mouse"></span><span data-i18n="hero.scroll">Scroll to ride</span></a>
+          </div>
+          <div class="hero-live">
+            <button type="button" class="hero-mirror" id="mirrorBtn" aria-pressed="false"><span class="eye"></span><span data-i18n="mirror.btn">Look at him. He copies you.</span></button>
           </div>
         </div>
         <div class="hero-now">
@@ -96,6 +100,7 @@
             <h2 class="big" data-i18n="ride.b4">Change the light.</h2>
             <div class="tint-chips" id="rideTints"></div>
             <p class="muted" id="rideNote"></p>
+            <button type="button" class="btn line js-world"><span class="cam"></span><span data-i18n="lv.btn">See your street through it</span></button>
           </div>
           <div class="cmp" aria-hidden="true"><span class="cl" data-i18n="cmp.without">Without a lens</span><span class="cr" data-i18n="cmp.with">Through AYN polarised</span></div>
           <div class="hud">
@@ -105,6 +110,10 @@
             <div class="hud-bar"><i id="rideBar"></i></div>
           </div>
         </div>
+      </section>
+
+      <section id="inside" class="inside" aria-label="Inside the lens">
+        <div class="inside-sticky"></div>
       </section>
 
       <!-- CRAFT (exploded) -->
@@ -220,7 +229,7 @@
       <div class="foot-big">AYN</div>
       <div class="foot-cols">
         <p data-i18n="foot.l">Eyewear designed and finished in Amman, Jordan.</p>
-        <p><span data-i18n="foot.made">Made by</span> <a href="https://nibnee.com" target="_blank" rel="noopener">nibnee</a> · <span data-i18n="foot.demo">a demo brand, orders are not real</span></p>
+        <p><span data-i18n="foot.made">Made by</span> <a href="https://nibnee.com" target="_blank" rel="noopener">nibnee</a> · <span data-i18n="foot.demo">a demo brand, orders are not real</span> · <span data-i18n="foot.credit">Balad frame: Poly Haven, CC0</span></p>
       </div>
     </footer>
 

@@ -1,6 +1,7 @@
 // A hand-built studio light environment: dusk gradient dome + softbox strips + a red "sun".
 // Baked once into a PMREM so lenses and metal get rich reflections at no runtime cost.
 import * as THREE from 'three';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 
 export function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const scene = new THREE.Scene();
@@ -44,4 +45,48 @@ export function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture 
     }
   });
   return tex;
+}
+
+/**
+ * A real photo studio (Poly Haven "studio_small_08", CC0) for reflections: real softboxes on metal and lenses read as
+ * product photography. The floor is darkened (a bright cyclorama would turn lenses milky in this dark scene) and the
+ * brand's red sun is kept in. Loads after first paint; until then the hand-built studio stands in.
+ */
+export function photoStudio(renderer: THREE.WebGLRenderer, url: string): Promise<THREE.Texture> {
+  return new HDRLoader().loadAsync(url).then((hdr) => {
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const scene = new THREE.Scene();
+    scene.add(
+      new THREE.Mesh(
+        new THREE.SphereGeometry(10, 64, 32),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          uniforms: { map: { value: hdr } },
+          vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+          fragmentShader: `uniform sampler2D map; varying vec3 vP;
+            void main(){
+              vec2 uv = vec2(atan(vP.z, vP.x) / 6.2831853 + 0.5, asin(clamp(vP.y, -1.0, 1.0)) / 3.1415927 + 0.5);
+              vec3 c = texture2D(map, uv).rgb;
+              c = min(c, vec3(4.0)) * mix(0.12, 1.0, smoothstep(-0.7, 0.35, vP.y));
+              gl_FragColor = vec4(c * 0.9, 1.0);
+            }`,
+        }),
+      ),
+    );
+    const sun = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff3b1f').multiplyScalar(3), side: THREE.DoubleSide }));
+    sun.position.set(3, 0.6, -7);
+    sun.lookAt(0, 0, 0);
+    scene.add(sun);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const tex = pmrem.fromScene(scene, 0.01).texture;
+    pmrem.dispose();
+    hdr.dispose();
+    scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
+    return tex;
+  });
 }

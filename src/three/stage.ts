@@ -7,12 +7,17 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Glasses } from './glasses';
-import { studioEnvironment } from './env';
+import { photoStudio, studioEnvironment } from './env';
+import studioUrl from '../assets/studio.hdr?url';
 import { Ride } from './ride';
 import { byId, finishes, models, tints, type Config } from '../data';
 import { FACE } from './face';
 import { HEAD } from './head-mesh';
+import { EYE_DATA } from './eyes';
+import { GRID } from './grid';
 import manUrl from '../assets/hero-man.webp';
+import irisUrl from '../assets/iris.png';
+import flowUrl from '../assets/head-flow.webp';
 
 // the portrait's face pose in image units (x right, y up, 1 = image height), same maths as the live try-on
 const IA = FACE.w / FACE.h;
@@ -34,14 +39,45 @@ const FACE_POSE = (() => {
 })();
 const px = (i: number) => new THREE.Vector2(FACE.pts[i][0] * FACE.w, FACE.pts[i][1] * FACE.h);
 /** each eye: opening centre + half-axes, iris centre + radius (pixels) */
-const EYES = ([[33, 133, 159, 145, 468, 469, 471], [263, 362, 386, 374, 473, 474, 476]] as const).map(([c1, c2, up, lo, ic, i1, i2]) => {
-  const a = px(c1), b = px(c2), u = px(up), l = px(lo), iris = px(ic);
-  return {
-    c: new THREE.Vector2((a.x + b.x) / 2, (u.y + l.y) / 2),
-    ab: new THREE.Vector2(Math.abs(a.x - b.x) * 0.47, Math.abs(l.y - u.y) * 0.56),
-    iris: new THREE.Vector3(iris.x, iris.y, px(i1).distanceTo(px(i2)) / 2),
+// layered eyes (tools/build-eyes.py): the irises are painted out of the picture and drawn on their own, under the lids
+const EYES = EYE_DATA.map((e) => ({
+  c: new THREE.Vector2(e.c[0], e.c[1]),
+  ab: new THREE.Vector2(e.ab[0], e.ab[1]),
+  iris: new THREE.Vector3(e.iris[0], e.iris[1], e.iris[2]),
+  shine: new THREE.Vector3(e.shine[0], e.shine[1], e.shine[2]),
+  white: e.white,
+}));
+/** head pose (degrees as given to LivePortrait) -> fractional cell in the flow atlas */
+const poseCell = (yaw: number, pitch: number) => {
+  const { yaws, pitches } = GRID;
+  const f = (v: number, a: number[]) => THREE.MathUtils.clamp((v - a[0]) / (a[1] - a[0]), 0, a.length - 1);
+  return new THREE.Vector2(f(yaw, yaws), f(pitch, pitches));
+};
+/** bilinear over the grid of per-frame values (k = row * cols + col) */
+const gridLerp = (cell: THREE.Vector2, get: (k: number) => [number, number]) => {
+  const x0 = Math.floor(cell.x), y0 = Math.floor(cell.y);
+  const x1 = Math.min(x0 + 1, GRID.cols - 1), y1 = Math.min(y0 + 1, GRID.pitches.length - 1);
+  const fx = cell.x - x0, fy = cell.y - y0;
+  const v = (x: number, y: number) => get(y * GRID.cols + x);
+  const a = v(x0, y0), b = v(x1, y0), c = v(x0, y1), d = v(x1, y1);
+  return [lerpN(lerpN(a[0], b[0], fx), lerpN(c[0], d[0], fx), fy), lerpN(lerpN(a[1], b[1], fx), lerpN(c[1], d[1], fx), fy)];
+};
+const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
+const NEUTRAL = poseCell(0, 0);
+/** LivePortrait's yaw / pitch sign against the screen (turn right +, nod down +), and how much the turned-away side darkens */
+const LP_YAW = -1;
+const LP_PITCH = 1;
+const SHADE_PER_DEG = 0.006;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** smooth 1D value noise, -1..1 (idle head drift that never repeats) */
+const noise = (t: number) => {
+  const h = (n: number) => {
+    const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return s - Math.floor(s);
   };
-});
+  const i = Math.floor(t), f = t - i;
+  return lerpN(h(i), h(i + 1), f * f * (3 - 2 * f)) * 2 - 1;
+};
 
 /** head rig in image pixels: the head is treated as a sphere (ellipsoid) so it can nod and turn in 3D */
 const RIG = (() => {
@@ -137,6 +173,7 @@ export class Stage {
   private renderPass: RenderPass;
   private bloom: UnrealBloomPass;
   private cmp: ShaderPass;
+  private look: ShaderPass;
   private pointer = new THREE.Vector2();
   private pointerS = new THREE.Vector2();
   private clock = new THREE.Timer();
@@ -158,6 +195,12 @@ export class Stage {
   private portrait: THREE.Mesh;
   private portraitMat: THREE.ShaderMaterial;
   private wearHolder = new THREE.Group();
+  /** the worn glasses seen from the camera as light blockers: black frame, tinted lenses (for their shadow on his face) */
+  private shadowRT = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+  private shadowFrame = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+  private shadowLens = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthWrite: false });
+  private shadowPrevC = new THREE.Color();
+  private shadowSwap = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private wearShadow: THREE.Mesh;
   private faceReady = 0;
   private kick = 0;
@@ -174,11 +217,23 @@ export class Stage {
   setRail(x: number, y: number): void {
     this.rail.set(x, y);
   }
+  /** 0..1: something nice is under the pointer (a call to action): he smiles */
+  cheer = 0;
+  /** live puppet from the visitor's own face (mirror mode): degrees, 0..1 values; null = he moves on his own */
+  puppet: { yaw: number; pitch: number; gx: number; gy: number; blink: number; smile: number; brow: number } | null = null;
   private headP = new THREE.Vector2();
   private rim!: THREE.DirectionalLight;
   private rimTarget = new THREE.Color('#ff4a2a');
-  private sac = new THREE.Vector2();
-  private sacT = 0;
+  private gz = { x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, t0: 0, dur: 0.05, next: 0 };
+  private blinkT = -9;
+  private blinkTwice = false;
+  private nextBlink = 2;
+  private blink(t: number): void {
+    if (t - this.blinkT < 0.6) return;
+    this.blinkT = t;
+    this.blinkTwice = Math.random() < 0.15;
+    this.nextBlink = t + 2 + Math.random() * 4;
+  }
   private headV = new THREE.Vector2();
   private hueTarget = new THREE.Vector4(1, 0.3, 0.12, 0);
   private sunTarget = [new THREE.Color(0.42, 0.03, 0.02), new THREE.Color(0.62, 0.1, 0.04)];
@@ -214,6 +269,11 @@ export class Stage {
 
     this.studio.background = new THREE.Color('#0a0909');
     this.studio.environment = studioEnvironment(this.renderer);
+    // then the real photo studio for reflections, once it has loaded
+    photoStudio(this.renderer, studioUrl).then((env) => {
+      this.studio.environment = env;
+      if (this.ride) this.ride.scene.environment = env;
+    }, () => {});
     this.studio.add(this.pivot);
     this.pivot.add(this.glasses.group);
     const key = new THREE.DirectionalLight('#ffffff', 1.4);
@@ -259,9 +319,18 @@ export class Stage {
     // ---- hero portrait: a painted campaign photo with real 3D glasses fitted to the face ----
     this.studio.add(this.camera);
     this.camera.add(this.faceGroup);
-    const tex = new THREE.TextureLoader().load(manUrl, () => (this.faceReady = 1));
+    // the face shows once the picture, the iris and the motion atlas are all in (an empty atlas would mean garbage motion)
+    let loaded = 0;
+    const ready = () => (this.faceReady = ++loaded >= 3 ? 1 : 0);
+    const tex = new THREE.TextureLoader().load(manUrl, ready);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
+    const irisTex = new THREE.TextureLoader().load(irisUrl, ready);
+    irisTex.colorSpace = THREE.SRGBColorSpace;
+    // head motion as flow fields: data, not colour; no mipmaps (they would bleed between the atlas tiles)
+    const flowTex = new THREE.TextureLoader().load(flowUrl, ready);
+    flowTex.generateMipmaps = false;
+    flowTex.minFilter = flowTex.magFilter = THREE.LinearFilter;
     this.portraitMat = new THREE.ShaderMaterial({
       transparent: false,
       depthWrite: false,
@@ -270,7 +339,11 @@ export class Stage {
         map: { value: tex }, uO: { value: 0 }, uT: { value: 0 }, uHue: { value: new THREE.Vector4(1, 0.3, 0.12, 0) }, uZoom: { value: 0 },
         uSize: { value: new THREE.Vector2(FACE.w, FACE.h) },
         uEyeC: { value: EYES.map((e) => e.c) }, uEyeAB: { value: EYES.map((e) => e.ab) }, uIris: { value: EYES.map((e) => e.iris) },
+        uShine: { value: EYES.map((e) => e.shine) }, uWhite: { value: EYES.map((e) => e.white) }, uIrisTex: { value: irisTex },
         uLook: { value: new THREE.Vector2() }, uBlink: { value: 0 },
+        uFlow: { value: flowTex }, uFlowBox: { value: new THREE.Vector4(...GRID.box) }, uPose: { value: NEUTRAL.clone() }, uNeutral: { value: NEUTRAL },
+        uFlowGrid: { value: new THREE.Vector4(GRID.cols, GRID.rows, 0.5 / GRID.tile[0], 0.5 / GRID.tile[1]) }, uFlowR: { value: GRID.range },
+        uExpr: { value: new THREE.Vector2() }, uShade: { value: 0 }, uBreath: { value: 0 }, uShadowTex: { value: null }, uShadowK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uShadowOff: { value: new THREE.Vector2(0, 0) },
         uHead: { value: new THREE.Vector2() }, uSmile: { value: 0 },
         uHeadC: { value: RIG.c }, uHeadR: { value: RIG.r }, uNeck: { value: new THREE.Vector2(RIG.chinY, RIG.collarY) },
         uMouth: { value: MOUTH }, uCheek: { value: CHEEK }, uMouthW: { value: mouthW },
@@ -281,6 +354,48 @@ export class Stage {
         uniform vec2 uSize; uniform vec2 uEyeC[2]; uniform vec2 uEyeAB[2]; uniform vec3 uIris[2]; uniform vec2 uLook; uniform float uBlink;
         uniform vec2 uHead; uniform float uSmile; uniform vec2 uHeadC; uniform vec2 uHeadR; uniform vec2 uNeck;
         uniform vec2 uMouth[2]; uniform vec2 uCheek[2]; uniform float uMouthW; uniform float uLayer; uniform vec3 uCut;
+        uniform vec3 uShine[2]; uniform float uWhite[2]; uniform sampler2D uIrisTex;
+        uniform sampler2D uFlow; uniform vec4 uFlowBox; uniform vec4 uFlowGrid; uniform vec2 uPose; uniform vec2 uNeutral; uniform float uFlowR;
+        uniform vec2 uExpr; uniform float uShade; uniform float uBreath; uniform sampler2D uShadowTex; uniform float uShadowK; uniform vec2 uRes; uniform vec2 uShadowOff;
+        // head motion learnt from LivePortrait (tools/build-flow.py): per pose, where each pixel came from in the picture
+        // rg = flow, b = him (1) or backdrop (0) in that frame
+        vec3 flowAt(vec2 uv, vec2 cell){
+          vec2 t = (cell + clamp(uv, uFlowGrid.zw, 1.0 - uFlowGrid.zw)) / uFlowGrid.xy;
+          vec3 v = texture2D(uFlow, vec2(t.x, 1.0 - t.y)).rgb;
+          return vec3((v.rg * 2.0 - 1.0) * uFlowR, v.b);
+        }
+        // xy: where this pixel came from in the picture; z: is he there in this pose (hides background the head uncovers)
+        vec3 headFlow(vec2 P0){
+          vec2 uv = (P0 - uFlowBox.xy) / uFlowBox.zw;
+          if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec3(0.0, 0.0, 1.0);
+          vec2 c0 = floor(uPose); vec2 f = uPose - c0; vec2 c1 = min(c0 + 1.0, uFlowGrid.xy - vec2(1.0, 2.0));
+          vec3 F = mix(mix(flowAt(uv, c0), flowAt(uv, vec2(c1.x, c0.y)), f.x), mix(flowAt(uv, vec2(c0.x, c1.y)), flowAt(uv, c1), f.x), f.y);
+          // expressions (made on the neutral pose) add on top as differences
+          if (uExpr.x + uExpr.y > 0.002) {
+            vec2 N = flowAt(uv, uNeutral).xy;
+            float er = uFlowGrid.y - 1.0;
+            F.xy += uExpr.x * (flowAt(uv, vec2(0.0, er)).xy - N) + uExpr.y * (flowAt(uv, vec2(1.0, er)).xy - N);
+          }
+          // near the box edge LivePortrait did not paint: he is wherever the picture says
+          float edge = smoothstep(0.0, 0.03, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
+          F.z = mix(1.0, F.z, edge);
+          return F;
+        }
+        // a blink: the lash line slides down as it is, the lid skin between it and the crease stretches to cover the eye,
+        // nothing above the crease moves; the eyeball below the lid edge stays (the lid simply occludes it)
+        vec2 lids(vec2 P){
+          for (int i = 0; i < 2; i++) {
+            vec2 q = (P - uEyeC[i]) / uEyeAB[i];
+            if (abs(q.x) > 1.2 || q.y < -2.6 || q.y > 1.2) continue;
+            float open = sqrt(max(0.0, 1.0 - q.x * q.x));
+            float b = clamp(max(uBlink, max(0.0, uLook.y) * 0.22), 0.0, 1.0);
+            float yt = -open, yn = yt + b * 1.96 * open, yc = yt - 1.1, L = 0.32;
+            float s = q.y;
+            if (q.y > yc && q.y < yn) s = q.y > yn - L ? q.y - (yn - yt) : yc + (q.y - yc) * (yt - L - yc) / max(yn - L - yc, 1e-3);
+            P.y += (s - q.y) * smoothstep(1.2, 0.9, abs(q.x)) * uEyeAB[i].y;
+          }
+          return P;
+        }
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 tex(vec2 p){ return texture2D(map, vec2(p.x, uSize.y - p.y) / uSize).rgb; }
         // the backdrop (sun disc + glow), sRGB, as measured from the picture; tinted = follow the lens hue
@@ -291,31 +406,6 @@ export class Stage {
           float disc = smoothstep(1.004, 0.996, d);
           float glow = 0.19 * exp(-(d - 1.0) * 25.0) + 0.08 * exp(-(d - 1.0) * 3.5);
           return mix(vec3(0.043, 0.043, 0.059) + sun * glow * step(1.0, d) * 1.4, sun, disc);
-        }
-        // head nod (x = pitch, down +) and turn (y = yaw, right +): find where a pixel on the rotated head sphere came from
-        vec2 sphereSrc(vec2 P, out float w){
-          vec2 u = (P - uHeadC) / uHeadR;
-          float r2 = dot(u, u);
-          w = smoothstep(1.0, 0.78, sqrt(r2));
-          if (r2 >= 1.0) return P;
-          float z = sqrt(1.0 - r2);
-          float ca = cos(uHead.x), sa = sin(uHead.x), cb = cos(uHead.y), sb = sin(uHead.y);
-          // undo yaw, then undo pitch (image y points down)
-          float x1 = u.x * cb - z * sb; float z1 = u.x * sb + z * cb;
-          float y2 = u.y * ca - z1 * sa;
-          return uHeadC + vec2(x1, y2) * uHeadR;
-        }
-        vec2 headSrc(vec2 P){
-          float w; vec2 s = sphereSrc(P, w);
-          vec2 src = mix(P, s, w);
-          // the neck bends: carry the chin's movement down to the collar
-          if (P.y > uNeck.x) {
-            vec2 pc = vec2(P.x, uHeadC.y + uHeadR.y * 0.8);
-            float wc; vec2 sc = sphereSrc(pc, wc);
-            float k = smoothstep(uNeck.y, uNeck.x, P.y) * smoothstep(uHeadR.x * 0.75, uHeadR.x * 0.35, abs(P.x - uHeadC.x));
-            src += (sc - pc) * wc * k * (1.0 - w);
-          }
-          return src;
         }
         // a soft smile: mouth corners up and out, cheeks lift
         vec2 smileDisp(vec2 P){
@@ -341,30 +431,40 @@ export class Stage {
             gl_FragColor = vec4(mix(vec3(0.0032, 0.0027, 0.0027), max(col, 0.0), uO * edge), 1.0);
             return;
           }
+          // breathing: chest and shoulders rise (picture px, y down), the head rides up a little on them; the backdrop beside
+          // him stays put
+          P0.y += uBreath * (0.3 + 0.7 * smoothstep(520.0, 720.0, P0.y)) * smoothstep(560.0, 380.0, abs(P0.x - 1030.0));
           // sample where the content came from: head rotation, then the smile
-          vec2 P = headSrc(P0);
+          vec3 HF = headFlow(P0);
+          vec2 P = P0 + HF.xy;
           P -= smileDisp(P);
+          P = lids(P);
           vec4 tx = texture2D(map, vec2(P.x, uSize.y - P.y) / uSize);
           vec3 c = tx.rgb;
-          // eyes: inside each eye opening the iris slides, the white fills in behind it
-          for (int i = 0; i < 2; i++) {
-            vec2 q = (P - uEyeC[i]) / uEyeAB[i];
-            float inside = smoothstep(1.0, 0.82, length(q));
-            if (inside <= 0.0) continue;
-            vec3 ir = uIris[i];
-            vec2 o = uLook * vec2(ir.z * 0.7, ir.z * 0.42);
-            vec3 white = mix(tex(vec2(uEyeC[i].x - uEyeAB[i].x * 0.72, ir.y)), tex(vec2(uEyeC[i].x + uEyeAB[i].x * 0.72, ir.y)), 0.5);
-            float nowIris = smoothstep(ir.z + 0.8, ir.z - 0.8, distance(P, ir.xy + o));
-            float wasIris = smoothstep(ir.z + 1.5, ir.z - 0.5, distance(P, ir.xy));
-            vec3 e = mix(c, white, wasIris);
-            e = mix(e, tex(P - o), nowIris);
-            // blink: the upper lid sweeps down
-            vec3 lid = tex(vec2(uEyeC[i].x, uEyeC[i].y - uEyeAB[i].y * 1.9)) * 0.85;
-            // upper lid follows the gaze down, and blinks
-            float shut = smoothstep(-1.0 + 2.2 * max(uBlink, max(0.0, uLook.y) * 0.5) + 0.06, -1.0 + 2.2 * max(uBlink, max(0.0, uLook.y) * 0.5) - 0.06, q.y);
-            e = mix(e, lid, shut);
-            c = mix(c, e, inside);
+          // eyes, built in layers like a real one: the white (iris painted out, alpha 0 marks the opening),
+          // the iris sliding underneath, the lids and lashes untouched around it, the shine on top
+          float eyeM = smoothstep(0.2, 0.05, tx.a);
+          if (eyeM > 0.0) {
+            for (int i = 0; i < 2; i++) {
+              if (abs(P.x - uEyeC[i].x) > uEyeAB[i].x * 1.4) continue;
+              vec3 ir = uIris[i];
+              vec2 o = uLook * ir.z;
+              // the iris turns away from the camera a little as the eye turns
+              vec2 iq = (P - ir.xy - o) / (ir.z * vec2(1.0 - 0.16 * abs(uLook.x), 1.0 - 0.1 * abs(uLook.y)));
+              vec4 is = texture2D(uIrisTex, vec2((float(i) + 0.5 + clamp(iq.x, -1.0, 1.0) * 0.5) / 2.0, 0.5 - iq.y * 0.5));
+              is.a *= step(length(iq), 1.0);
+              // the lids shade the eyeball: the iris takes the same shading as the white around it
+              float shade = clamp(dot(c, vec3(0.3333)) / uWhite[i], 0.35, 1.0);
+              vec3 e = mix(c, is.rgb * shade, is.a);
+              // the shine sits on the cornea: it travels less than the iris
+              vec2 sp = ir.xy + uShine[i].xy + o * 0.7;
+              e += vec3(0.9) * exp(-dot(P - sp, P - sp) / (uShine[i].z * uShine[i].z)) * is.a * shade;
+              c = mix(c, e, eyeM);
+            }
           }
+          // the light stays put while the head turns: the side turning away darkens a little
+          vec2 hq = (P0 - uHeadC) / uHeadR;
+          c *= 1.0 - uShade * clamp(hq.x, -1.0, 1.0) * smoothstep(1.0, 0.55, length(hq));
           // alpha holds the person mask: 1 = backdrop, ~0.5 = him (tools/segment.html)
           float back = smoothstep(0.62, 0.95, tx.a);
           // the sun and red rim light follow the lens tint
@@ -373,6 +473,16 @@ export class Stage {
           float w = smoothstep(0.5, 0.3, gr) * smoothstep(0.04, 0.16, c.r) * back * uHue.w;
           c = mix(c, uHue.rgb * c.r * 1.15, w);
           c *= 1.18; // the texture is already linear; lift it a little for the tone mapper
+          // the glasses on the skin: the frame's shadow and the light that came through the tinted lenses, cast a little
+          // below (key light from above), softened like a real penumbra
+          if (uLayer > 0.5 && uShadowK > 0.001) {
+            vec2 su = gl_FragCoord.xy / uRes - uShadowOff;
+            vec3 sh = vec3(0.0);
+            for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++)
+              sh += texture2D(uShadowTex, su + vec2(float(i), float(j)) * uShadowOff.y * 0.22).rgb;
+            sh /= 25.0;
+            c *= mix(vec3(1.0), sh, uShadowK);
+          }
           c = c * vig + grain;
           // him only (person mask in alpha); the jacket layer is the part below the collar line
           float a = smoothstep(0.93, 0.66, tx.a);
@@ -389,6 +499,8 @@ export class Stage {
             a *= smoothstep(cut - 6.0, cut + 6.0, P0.y);
           }
           float edge = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.97, vUv.y);
+          // background the head uncovered: the picture still has hair there, the pose does not
+          a *= smoothstep(0.15, 0.45, HF.z);
           a *= uO * edge;
           if (a < 0.01) discard;
           gl_FragColor = vec4(max(c, 0.0), a);
@@ -397,32 +509,16 @@ export class Stage {
     this.portrait = new THREE.Mesh(new THREE.PlaneGeometry(IA, 1), this.portraitMat);
     this.portrait.renderOrder = -10;
     this.faceGroup.add(this.portrait);
-    // the head itself: a real 3D mesh (tools/build-head.mjs) textured with the portrait, so it can nod and turn
-    const nv = HEAD.v.length / 4;
-    const pos = new Float32Array(nv * 3);
-    const uvs = new Float32Array(nv * 2);
-    const wts = new Float32Array(nv);
-    for (let i = 0; i < nv; i++) {
-      const [x, y, z, w] = HEAD.v.slice(i * 4, i * 4 + 4);
-      pos.set([(x / FACE.w - 0.5) * IA, 0.5 - y / FACE.h, z / FACE.h], i * 3);
-      uvs.set([x / FACE.w, 1 - y / FACE.h], i * 2);
-      wts[i] = w;
-    }
-    const hg = new THREE.BufferGeometry();
-    hg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    hg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    hg.setAttribute('aW', new THREE.BufferAttribute(wts, 1));
-    hg.setIndex(HEAD.i);
+    // the head itself: the portrait again, moved by the learnt flow in the shader (person only, over the backdrop)
     this.headMat = new THREE.ShaderMaterial({
-      uniforms: { ...this.portraitMat.uniforms, uLayer: { value: 1 }, uRot: { value: new THREE.Matrix3() }, uC: { value: HEAD_C } },
+      uniforms: { ...this.portraitMat.uniforms, uLayer: { value: 1 } },
       blending: THREE.CustomBlending,
       blendSrc: THREE.SrcAlphaFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute float aW; uniform mat3 uRot; uniform vec3 uC; varying vec2 vUv;
-        void main(){ vec3 p = position; p = mix(p, uC + uRot * (p - uC), aW); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+      vertexShader: this.portraitMat.vertexShader,
       fragmentShader: this.portraitMat.fragmentShader,
     });
-    const headMesh = new THREE.Mesh(hg, this.headMat);
+    const headMesh = new THREE.Mesh(this.portrait.geometry, this.headMat);
     headMesh.renderOrder = -9;
     headMesh.frustumCulled = false;
     this.faceGroup.add(headMesh);
@@ -499,11 +595,55 @@ export class Stage {
     });
     this.cmp.enabled = false;
     this.composer.addPass(this.cmp);
+    // the ride seen through a real camera lens: speed blur towards the vanishing point, colour fringing at the edges,
+    // flare ghosts from the sun (in the lens colour), vignette and grain
+    this.look = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uRush: { value: 0 }, uHue: { value: new THREE.Color(1, 0.3, 0.12) }, uT: { value: 0 }, uAsp: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uSun; uniform float uRush; uniform vec3 uHue; uniform float uT; uniform float uAsp; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec2 c = vec2(0.5, 0.52);
+          vec2 d = vUv - c;
+          float r = length(d * vec2(uAsp, 1.0));
+          // speed: radial blur grows with distance from the vanishing point
+          float k = uRush * 0.045 * smoothstep(0.12, 0.7, r);
+          vec3 col = vec3(0.0);
+          for (int i = 0; i < 8; i++) { float f = 1.0 - k * float(i) / 7.0; col += texture2D(tDiffuse, c + d * f).rgb; }
+          col /= 8.0;
+          // lateral colour fringing at the edges (stronger at speed)
+          float ca = (0.0012 + uRush * 0.0035) * r * r;
+          col.r = mix(col.r, texture2D(tDiffuse, c + d * (1.0 + ca * 6.0)).r, 0.85);
+          col.b = mix(col.b, texture2D(tDiffuse, c + d * (1.0 - ca * 6.0)).b, 0.85);
+          // sun flare: ghosts along the line through the centre, in the lens colour, only while the sun is in view
+          if (uSun.z > 0.0) {
+            vec2 sv = uSun.xy - c;
+            float fl = 0.0;
+            for (int i = 1; i <= 4; i++) {
+              vec2 g = c - sv * (float(i) * 0.38 - 0.25);
+              float gr = length((vUv - g) * vec2(uAsp, 1.0));
+              float sz = 0.018 + 0.022 * float(i);
+              fl += smoothstep(sz, sz * 0.6, gr) * (0.09 / float(i)) + smoothstep(sz * 1.05, sz, gr) * 0.04;
+            }
+            float sr = length((vUv - uSun.xy) * vec2(uAsp, 1.0));
+            float streak = exp(-abs(vUv.y - uSun.y) * 160.0) * exp(-abs(vUv.x - uSun.x) * 3.0) * 0.18;
+            col += uHue * (fl + streak + exp(-sr * 9.0) * 0.12) * uSun.z;
+          }
+          // vignette + grain (after everything, like the sensor)
+          col *= mix(1.0, smoothstep(1.05, 0.35, r), 0.55);
+          col += (h(vUv * 917.0 + fract(uT) * 31.0) - 0.5) * 0.035 * (0.35 + dot(col, vec3(0.33)));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    this.look.enabled = false;
+    this.composer.addPass(this.look);
     this.composer.addPass(new OutputPass());
 
     this.apply(config, true);
-    // light sweep across the product lenses (screen-space band, studio only)
-    this.glasses.lensMat.onBeforeCompile = (sh) => {
+    // light sweep across the product lenses (screen-space band, studio only), on top of the glass shader
+    const glassCompile = this.glasses.lensMat.onBeforeCompile.bind(this.glasses.lensMat);
+    this.glasses.lensMat.onBeforeCompile = (sh, r) => {
+      glassCompile(sh, r);
       sh.uniforms.uSweep = this.sweepU.uSweep;
       sh.uniforms.uRes = this.sweepU.uRes;
       sh.fragmentShader = sh.fragmentShader
@@ -541,7 +681,7 @@ export class Stage {
     this.glasses.setFinish(byId(finishes, c.finish));
     this.pov.setFinish(byId(finishes, c.finish));
     this.glasses.setTint(byId(tints, c.tint));
-    this.lensOpacity = this.glasses.lensMat.opacity;
+    this.lensOpacity = 1;
     const sun = SUNS[c.tint] ?? SUNS.ember;
     this.sunTarget[0].setRGB(...sun[0]);
     this.sunTarget[1].setRGB(...sun[1]);
@@ -555,6 +695,7 @@ export class Stage {
     this.h = innerHeight;
     this.renderer.setSize(this.w, this.h, false);
     this.composer.setSize(this.w, this.h);
+    this.shadowRT.setSize(Math.max(4, Math.round(this.w / 3)), Math.max(4, Math.round(this.h / 3)));
     this.bloom.resolution.set(this.w / 2, this.h / 2);
     this.camera.aspect = this.w / this.h;
     this.camera.updateProjectionMatrix();
@@ -688,45 +829,108 @@ export class Stage {
       const spots: [number, number][] = [[ex, -ey], [this.rail.x, this.rail.y], [ex, -ey], [-0.55, -0.15], [ex + 0.35, -ey - 0.25], [this.rail.x - 0.3, this.rail.y]];
       [gx2, gy2] = spots[beat];
     }
-    const lx = THREE.MathUtils.clamp((gx2 - ex) * 0.9, -1, 1);
-    const ly = THREE.MathUtils.clamp((-gy2 - ey) * 1.1, -1, 1);
-    // he looks at the pointer: eyes first, the head follows on the neck
     const hold = 1 - Math.min(1, c.lift * 1.5);
-    const look = this.portraitMat.uniforms.uLook.value as THREE.Vector2;
-    // tiny quick eye jumps every second or two, like real eyes
-    if (t > this.sacT) {
-      this.sacT = t + 0.9 + Math.random() * 1.8;
-      this.sac.set((Math.random() - 0.5) * 0.14, (Math.random() - 0.5) * 0.1);
+    // where he wants to look, as angles (rad, x right, y down)
+    const tgx = THREE.MathUtils.clamp((gx2 - ex) * 0.9, -1, 1) * 0.62 * hold;
+    const tgy = THREE.MathUtils.clamp((gy2 + ey) * 1.1, -0.7, 1) * 0.5 * hold;
+    // eyes: real eyes jump (20-70 ms) and hold, they never glide; tiny corrective jumps now and then
+    const g = this.gz;
+    const err = Math.hypot(tgx - g.toX, tgy - g.toY);
+    if ((err > 0.045 && t - g.t0 > g.dur + 0.05) || t > g.next) {
+      const micro = err <= 0.045;
+      g.fromX = g.x;
+      g.fromY = g.y;
+      g.toX = tgx + (micro ? (Math.random() - 0.5) * 0.035 : 0);
+      g.toY = tgy + (micro ? (Math.random() - 0.5) * 0.025 : 0);
+      const amp = Math.hypot(g.toX - g.fromX, g.toY - g.fromY);
+      g.t0 = t;
+      g.dur = 0.02 + amp * 0.09;
+      g.next = t + 0.6 + Math.random() * 2.2;
+      // big gaze shifts often come with a blink
+      if (amp > 0.3 && Math.random() < 0.4) this.blink(t);
     }
-    look.x = damp(look.x, lx * hold + this.sac.x, 14, dt);
-    look.y = damp(look.y, THREE.MathUtils.clamp(-ly * 1.2, -0.6, 1) * hold + this.sac.y, 14, dt);
-    // head: a soft spring towards the pointer. Nods down a lot (towards the frames rail), up a little, turns a little
-    // keep the head inside the range one picture can honestly show; the eyes do the rest
-    const tp = THREE.MathUtils.clamp(-ly * 0.24, -0.08, 0.24) * hold + Math.sin(t * 0.6) * 0.008;
-    const ty = THREE.MathUtils.clamp(lx * 0.26, -0.26, 0.26) * hold + Math.sin(t * 0.37) * 0.01;
-    const K = 12;
-    const C = 2 * Math.sqrt(K) * 0.95;
+    const se = 1 - Math.pow(1 - Math.min(1, (t - g.t0) / g.dur), 3);
+    g.x = lerp(g.fromX, g.toX, se);
+    g.y = lerp(g.fromY, g.toY, se);
+    // head (degrees, x = nod down +, y = turn right +): follows the eyes on a soft spring, takes a share of the turn,
+    // and drifts a little on its own; the eyes counter-rotate so the gaze stays on target while it catches up
+    const DEG = 180 / Math.PI;
+    // asked for less motion: the head barely turns (the eyes still follow, and he still blinks)
+    const calm = REDUCED ? 0.3 : 1;
+    const pp = this.puppet;
+    let ty = (THREE.MathUtils.clamp(g.toX * DEG * 0.5, -15, 15) + noise(t * 0.31) * 1.3) * calm;
+    let tp = (THREE.MathUtils.clamp(g.toY * DEG * 0.55, -7, 17) + noise(t * 0.23 + 7.3) * 0.9) * calm;
+    if (pp) {
+      // he copies the visitor: their head drives his (a stiffer spring, so it feels live), their eyes his eyes
+      ty = THREE.MathUtils.clamp(pp.yaw, -15, 15);
+      tp = THREE.MathUtils.clamp(pp.pitch, -7, 17);
+      g.x = pp.gx + this.headP.y / DEG;
+      g.y = pp.gy + this.headP.x / DEG;
+    }
+    const K = pp ? 40 : 9;
+    const C = 2 * Math.sqrt(K) * 0.92;
     this.headV.x += ((tp - this.headP.x) * K - this.headV.x * C) * dt;
     this.headV.y += ((ty - this.headP.y) * K - this.headV.y * C) * dt;
     this.headP.addScaledVector(this.headV, dt);
-    (this.portraitMat.uniforms.uHead.value as THREE.Vector2).set(0, 0);
-    const hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.headP.x, this.headP.y, -this.headP.y * 0.3, 'YXZ'));
-    (this.headMat.uniforms.uRot.value as THREE.Matrix3).setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(hq));
-    this.portraitMat.uniforms.uSmile.value = damp(this.portraitMat.uniforms.uSmile.value, 0.85 + c.lift * 0.4, 1.5, dt);
-    // a blink every few seconds (double blink now and then)
-    const bp = t % 4.7;
-    const bl = (x: number) => Math.max(0, 1 - Math.abs(x) / 0.075);
-    this.portraitMat.uniforms.uBlink.value = bl(bp - 0.1) + (Math.floor(t / 4.7) % 3 === 2 ? bl(bp - 0.38) : 0);
+    // dev only: window.__face = { yaw, pitch, gx, gy, blink, smile, brow } pins the pose (screenshots / tuning)
+    const ov = import.meta.env.DEV ? (window as unknown as { __face?: Record<string, number> }).__face : undefined;
+    if (ov) {
+      this.headP.set(ov.pitch ?? 0, ov.yaw ?? 0);
+      g.x = (ov.gx ?? 0) + this.headP.y / DEG;
+      g.y = (ov.gy ?? 0) + this.headP.x / DEG;
+    }
+    const lpYaw = this.headP.y * LP_YAW;
+    const lpPitch = this.headP.x * LP_PITCH;
+    const cell = poseCell(lpYaw, lpPitch);
+    (this.portraitMat.uniforms.uPose.value as THREE.Vector2).copy(cell);
+    const eyeX = g.x - this.headP.y / DEG;
+    const eyeY = g.y - this.headP.x / DEG;
+    const look = this.portraitMat.uniforms.uLook.value as THREE.Vector2;
+    look.set(THREE.MathUtils.clamp(2 * Math.sin(eyeX), -1.15, 1.15), THREE.MathUtils.clamp(1.5 * Math.sin(eyeY), -0.6, 0.85));
+    this.portraitMat.uniforms.uShade.value = this.headP.y * LP_YAW * SHADE_PER_DEG;
+    // expressions: a soft smile (more when he holds the glasses up), brows lift when a new frame lands
+    const ex2 = this.portraitMat.uniforms.uExpr.value as THREE.Vector2;
+    ex2.set(damp(ex2.x, 0.25 + c.lift * 0.45 + this.cheer * 0.55, this.cheer > ex2.x ? 3 : 1.5, dt), Math.sin(Math.min(1, this.kick) * Math.PI) * 0.9);
+    this.portraitMat.uniforms.uSmile.value = 0;
+    // a calm breath every ~4.6 s: quicker in, slower out, a short rest at the bottom
+    {
+      const ph = (t / 4.6) % 1;
+      const br = ph < 0.4 ? Math.sin((ph / 0.4) * Math.PI * 0.5) : ph < 0.9 ? Math.cos(((ph - 0.4) / 0.5) * Math.PI * 0.5) : 0;
+      this.portraitMat.uniforms.uBreath.value = br * br * (3 - 2 * br) * 2.6;
+    }
+    // blinks: at random (2-6 s), now and then a double; fast down, slower up
+    if (pp) this.nextBlink = t + 1; // their blinks, not his
+    else if (t > this.nextBlink) this.blink(t);
+    const bt = t - this.blinkT;
+    const lid = (x: number) => (x < 0 ? 0 : x < 0.07 ? x / 0.07 : x < 0.1 ? 1 : x < 0.27 ? 1 - ((x - 0.1) / 0.17) ** 0.7 : 0);
+    this.portraitMat.uniforms.uBlink.value = ov?.blink ?? Math.max(lid(bt), this.blinkTwice ? lid(bt - 0.3) : 0);
+    if (pp && !ov) {
+      this.portraitMat.uniforms.uBlink.value = Math.max(this.portraitMat.uniforms.uBlink.value as number, pp.blink);
+      ex2.set(damp(ex2.x, 0.15 + pp.smile * 0.85, 12, dt), Math.max(ex2.y, pp.brow));
+    }
+    if (ov) ex2.set(ov.smile ?? ex2.x, ov.brow ?? 0);
+    if (import.meta.env.DEV) this.wear.group.visible = !ov?.bare;
     (this.portraitMat.uniforms.uHue.value as THREE.Vector4).lerp(this.hueTarget, 1 - Math.exp(-3 * dt));
 
     // on the face
     const fp = FACE_POSE;
-    // the glasses ride on the head: rotate them about the head sphere's centre, like the picture
-    const hrot = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.headP.x, this.headP.y, -this.headP.y * 0.3, 'YXZ'));
+    // the glasses ride on the head: position and rotation both come from points followed through the same flow that
+    // moves the face (tools/build-flow.py), so they cannot slide or turn against it
+    const [rp, ry] = gridLerp(cell, (k) => [GRID.rot[k][0], GRID.rot[k][1]]);
+    const [rr] = gridLerp(cell, (k) => [GRID.rot[k][2], 0]);
+    const hrot = new THREE.Quaternion().setFromEuler(new THREE.Euler(rp, ry, rr, 'YXZ'));
     const hc = HEAD_C;
+    const [mx0, my0] = gridLerp(cell, (k) => GRID.track[k].eyes as [number, number]);
     const local = fp.pos.clone().sub(hc).applyQuaternion(hrot).add(hc);
+    local.x = fp.pos.x + mx0 / FACE.h;
+    local.y = fp.pos.y - my0 / FACE.h;
     const onPos = new THREE.Vector3(gx + local.x * S, gy + local.y * S, -D + local.z * S);
-    const onScale = fp.s * S;
+    // the face is a flat picture at depth D, the glasses sit in front of it: slide them along the camera ray
+    // (and shrink them) so they land on the same spot of the picture
+    const persp = -onPos.z / D;
+    onPos.x *= persp;
+    onPos.y *= persp;
+    const onScale = fp.s * S * persp;
     const L = Math.max(0, c.lift);
     const k = Math.sin(this.kick * Math.PI);
     const L1 = Math.min(1, L);
@@ -754,6 +958,7 @@ export class Stage {
     this.wearHolder.scale.setScalar(scl);
     (this.wearShadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - e) * vis;
     this.wear.lensMat.opacity = this.lensOpacity;
+    this.wear.tintAmount = this.lensOpacity;
     this.wear.showTemples(c.lift > 0.7 && this.want.lift > 0.5);
   }
 
@@ -819,9 +1024,23 @@ export class Stage {
 
     if (w.mode === 'ride') {
       const r = this.ride;
+      // leaving Amman for Wadi Rum: in over the 2nd beat's end, full desert at "Built for the Wadi Rum sun"
+      r.desert = THREE.MathUtils.smoothstep(c.ride, 0.44, 0.6);
       r.update(dt, c.speed, this.pointerS.x, this.pointerS.y, -this.pointerS.x * 0.04);
       this.cmp.enabled = w.compare >= 0;
       this.cmp.uniforms.uSplit.value = w.compare;
+      {
+        const L = this.look.uniforms;
+        this.look.enabled = true;
+        // the sun sits in the sky shader at this direction; project it to the screen
+        const sp = r.camera.position.clone().add(new THREE.Vector3(0.18, 0.06, -1).normalize().multiplyScalar(500)).project(r.camera);
+        const on = sp.z < 1 ? THREE.MathUtils.clamp(1.2 - Math.max(Math.abs(sp.x), Math.abs(sp.y)), 0, 1) : 0;
+        (L.uSun.value as THREE.Vector3).set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, on);
+        L.uRush.value = THREE.MathUtils.clamp((c.speed - 40) / 90, 0, 1);
+        (L.uHue.value as THREE.Color).setRGB(this.hueTarget.x, this.hueTarget.y, this.hueTarget.z);
+        L.uT.value = performance.now() / 1000;
+        L.uAsp.value = this.w / Math.max(1, this.h);
+      }
       this.renderPass.scene = r.scene;
       this.renderPass.camera = r.camera;
       this.bloom.strength = 0.55 + Math.max(0, c.speed - 60) / 120;
@@ -834,6 +1053,7 @@ export class Stage {
     }
 
     // studio
+    this.look.enabled = false;
     this.spinAcc += c.spin * dt;
     const ev = c.engraveView;
     const px = this.pointerS.x * 0.35 * c.parallax;
@@ -883,6 +1103,227 @@ export class Stage {
     this.bloom.threshold = 0.92;
     this.bloom.radius = 0.5;
     this.renderer.toneMappingExposure = 1.05;
+    if (this.millRun) this.millStep();
+    this.renderGlassShadow();
     this.composer.render();
+  }
+
+  // ---- "made for you": a short milling moment on the configured glasses ----
+  private millRun: { t0: number; done: () => void; onPolish: () => void; polish: boolean; mats: THREE.Material[]; extra: THREE.Mesh[]; spawn: number; x0: number; x1: number } | null = null;
+  private millPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+  private millU = { uX: { value: 0 }, uW: { value: 0.01 }, uK: { value: 1 }, uC1: { value: new THREE.Color('#fff2dc') }, uC2: { value: new THREE.Color('#ff6a1a') }, uA: { value: 0.35 } };
+  private millRaw: THREE.ShaderMaterial | null = null;
+  private millGlow: THREE.ShaderMaterial | null = null;
+  private millPts: THREE.Points | null = null;
+  private millPos = new Float32Array(60 * 3);
+  private millCol = new Float32Array(60 * 3);
+  private millVel = new Float32Array(60 * 3);
+  private millLife = new Float32Array(60);
+  private millSamples = new Float32Array(0);
+  private millSpan = 1;
+  private millHead = 0;
+
+  /** plays the cut + polish on the studio glasses; resolves when finished. onPolish fires when the polish starts. */
+  mill(onPolish: () => void): Promise<void> {
+    if (this.millRun || this.want.mode !== 'studio') return Promise.resolve();
+    return new Promise((resolve) => {
+      const g = this.glasses.group;
+      g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g);
+      const span = Math.max(0.2, box.max.x - box.min.x);
+      this.millSpan = span;
+      if (!this.millRaw) {
+        const vs = 'varying vec3 vW; varying vec3 vN; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }';
+        this.millRaw = new THREE.ShaderMaterial({
+          uniforms: this.millU,
+          vertexShader: vs,
+          fragmentShader: 'uniform float uX; uniform float uA; varying vec3 vW; varying vec3 vN; void main(){ if(vW.x<uX) discard; float l=0.5+0.5*abs(normalize(vN).z); gl_FragColor=vec4(vec3(0.6,0.62,0.64)*l,uA); }',
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        this.millGlow = new THREE.ShaderMaterial({
+          uniforms: this.millU,
+          vertexShader: vs,
+          fragmentShader:
+            'uniform float uX; uniform float uW; uniform float uK; uniform vec3 uC1; uniform vec3 uC2; varying vec3 vW; varying vec3 vN; void main(){ float d=(vW.x-uX)/uW; float a=exp(-d*d); float core=exp(-d*d*9.); gl_FragColor=vec4(mix(uC2,uC1,core),clamp(a*uK,0.,1.)); }',
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(this.millPos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(this.millCol, 3));
+        this.millPts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.014, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+        this.millPts.frustumCulled = false;
+      }
+      const raw = this.millRaw!;
+      const glow = this.millGlow!;
+      const mats = new Set<THREE.Material>();
+      const extra: THREE.Mesh[] = [];
+      const pts: number[] = [];
+      const v = new THREE.Vector3();
+      g.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+        const m = o.material as THREE.Material;
+        mats.add(m);
+        if (o.renderOrder !== 0 || m.transparent || m === this.glasses.edgeMat) return;
+        const a = new THREE.Mesh(o.geometry, raw);
+        const b = new THREE.Mesh(o.geometry, glow);
+        a.renderOrder = 1;
+        b.renderOrder = 4;
+        a.frustumCulled = b.frustumCulled = false;
+        o.add(a, b);
+        extra.push(a, b);
+        const pa = o.geometry.getAttribute('position');
+        const step = Math.max(1, Math.floor(pa.count / 60));
+        for (let i = 0; i < pa.count; i += step) {
+          v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+          pts.push(v.x, v.y, v.z);
+        }
+      });
+      // samples sorted by x: sparks are born on the real frame where the cut is
+      const n = pts.length / 3;
+      const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => pts[i * 3] - pts[j * 3]);
+      this.millSamples = new Float32Array(n * 3);
+      order.forEach((k, i) => this.millSamples.set([pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]], i * 3));
+      for (const m of mats) {
+        m.clippingPlanes = [this.millPlane];
+        m.needsUpdate = true;
+      }
+      this.renderer.localClippingEnabled = true;
+      this.millLife.fill(0);
+      this.millPos.fill(1e4);
+      this.millCol.fill(0);
+      this.studio.add(this.millPts!);
+      const x0 = box.min.x - span * 0.04;
+      const x1 = box.max.x + span * 0.04;
+      this.millU.uX.value = x0;
+      this.millPlane.constant = x0;
+      this.millRun = { t0: performance.now(), done: resolve, onPolish, polish: false, mats: [...mats], extra, spawn: 0, x0, x1 };
+    });
+  }
+
+  private millStep(): void {
+    const r = this.millRun!;
+    const t = (performance.now() - r.t0) / 1000;
+    const U = this.millU;
+    const span = this.millSpan;
+    const dt = Math.min(this.clock.getDelta(), 1 / 20) || 1 / 60;
+    if (t < 1.6) {
+      const k = t / 1.6;
+      const e = k * k * (3 - 2 * k);
+      const x = r.x0 + (r.x1 - r.x0) * e;
+      U.uX.value = x;
+      this.millPlane.constant = x;
+      U.uW.value = span * 0.012;
+      U.uK.value = 1.4;
+      // sparks: ~130/s from random points of the real frame near the cut
+      r.spawn += dt * 130;
+      const S = this.millSamples;
+      const n = S.length / 3;
+      while (r.spawn >= 1 && n > 0) {
+        r.spawn -= 1;
+        let lo = 0;
+        let hi = n - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (S[mid * 3] < x) lo = mid + 1;
+          else hi = mid;
+        }
+        const j = Math.min(n - 1, Math.max(0, lo + Math.floor((Math.random() - 0.5) * 24))) * 3;
+        const i = this.millHead;
+        this.millHead = (i + 1) % 60;
+        this.millPos[i * 3] = x;
+        this.millPos[i * 3 + 1] = S[j + 1];
+        this.millPos[i * 3 + 2] = S[j + 2];
+        this.millVel[i * 3] = (Math.random() - 0.25) * 0.5 * span;
+        this.millVel[i * 3 + 1] = (Math.random() * 0.7 - 0.1) * span;
+        this.millVel[i * 3 + 2] = Math.random() * 0.5 * span;
+        this.millLife[i] = 0.25 + Math.random() * 0.3;
+      }
+    } else {
+      if (!r.polish) {
+        r.polish = true;
+        r.onPolish();
+        for (const m of r.mats) m.clippingPlanes = null;
+        this.millPlane.constant = 1e4;
+        for (const m of r.mats) m.needsUpdate = true;
+        this.renderer.localClippingEnabled = false;
+        for (const m of r.extra) if (m.material === this.millRaw) m.visible = false;
+        U.uC1.value.set('#fffaf0');
+        U.uC2.value.set('#fff0d8');
+        U.uW.value = span * 0.13;
+      }
+      const k = Math.min(1, (t - 1.6) / 0.8);
+      U.uX.value = r.x0 + (r.x1 - r.x0) * (k * k * (3 - 2 * k));
+      U.uK.value = 0.3 * Math.sin(Math.PI * k);
+    }
+    // particles
+    for (let i = 0; i < 60; i++) {
+      const L = this.millLife[i];
+      if (L <= 0) {
+        this.millCol[i * 3] = this.millCol[i * 3 + 1] = this.millCol[i * 3 + 2] = 0;
+        continue;
+      }
+      this.millLife[i] = L - dt;
+      this.millVel[i * 3 + 1] -= 2.2 * span * dt;
+      this.millPos[i * 3] += this.millVel[i * 3] * dt;
+      this.millPos[i * 3 + 1] += this.millVel[i * 3 + 1] * dt;
+      this.millPos[i * 3 + 2] += this.millVel[i * 3 + 2] * dt;
+      const f = Math.max(0, L / 0.5);
+      this.millCol[i * 3] = f;
+      this.millCol[i * 3 + 1] = f * (0.45 + 0.5 * f);
+      this.millCol[i * 3 + 2] = f * f * 0.5;
+    }
+    const pg = this.millPts!.geometry;
+    pg.attributes.position.needsUpdate = true;
+    pg.attributes.color.needsUpdate = true;
+    if (t >= 2.4) {
+      for (const m of r.extra) m.parent?.remove(m);
+      this.studio.remove(this.millPts!);
+      this.millRun = null;
+      r.done();
+    }
+  }
+
+  private renderGlassShadow(): void {
+    const U = this.portraitMat.uniforms;
+    const on = this.wearHolder.visible && this.wear.group.visible && this.cur.face > 0.01;
+    U.uShadowK.value = on ? 0.5 * Math.min(1, this.cur.face) * (1 - Math.min(1, this.cur.lift)) : 0;
+    if (!on) return;
+    const r = this.renderer;
+    // lens shadow = the light it lets through: its tint, a little lifted by sky light that gets around it
+    this.shadowLens.color.copy(this.wear.tintBase).multiplyScalar(0.7).addScalar(0.3);
+    this.shadowSwap.clear();
+    this.wear.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      this.shadowSwap.set(o, o.material);
+      if (o.renderOrder === 2 || o.material === this.wear.edgeMat) o.visible = false;
+      else o.material = o.renderOrder === 3 ? this.shadowLens : this.shadowFrame;
+    });
+    const prevRT = r.getRenderTarget();
+    const prevC = r.getClearColor(this.shadowPrevC);
+    const prevA = r.getClearAlpha();
+    const prevTM = r.toneMapping;
+    r.toneMapping = THREE.NoToneMapping;
+    r.setRenderTarget(this.shadowRT);
+    r.setClearColor(0xffffff, 1);
+    r.clear();
+    r.render(this.wear.group, this.camera);
+    r.setRenderTarget(prevRT);
+    r.setClearColor(prevC, prevA);
+    r.toneMapping = prevTM;
+    for (const [m, mat] of this.shadowSwap) {
+      m.material = mat;
+      if (m.renderOrder === 2 || mat === this.wear.edgeMat) m.visible = true;
+    }
+    U.uShadowTex.value = this.shadowRT.texture;
+    (U.uRes.value as THREE.Vector2).set(r.domElement.width, r.domElement.height);
+    // light from above and slightly to his right: the shadow falls ~1.6% of the screen lower
+    (U.uShadowOff.value as THREE.Vector2).set(-0.004, 0.016);
   }
 }

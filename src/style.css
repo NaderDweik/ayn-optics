@@ -92,6 +92,15 @@ main, .foot { position: relative; z-index: 2; }
 .hero-copy { max-width: 560px; position: relative; }
 .hero-copy .lead { margin: 28px 0 34px; }
 .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.hero-amman:not(:empty) { margin-bottom: 18px; }
+.hero-amman:not(:empty) ~ #heroEyebrow, #heroEyebrow:has(+ .hero-amman:not(:empty)) { display: none; }
+.hero-live { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.hero-mirror { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mute); padding: 6px 0; transition: color 0.25s; }
+.hero-mirror:hover, .hero-mirror[aria-pressed='true'] { color: var(--ink); }
+.hero-mirror .eye { width: 18px; height: 10px; border: 1.5px solid currentColor; border-radius: 50% / 60%; position: relative; }
+.hero-mirror .eye::after { content: ''; position: absolute; inset: 2px 5px; border-radius: 50%; background: var(--red); }
+.hero-mirror[aria-pressed='true'] .eye::after { animation: blinkDot 3.2s infinite; }
+@keyframes blinkDot { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 .hero-now { position: absolute; bottom: 34px; inset-inline-start: var(--pad); display: flex; align-items: center; gap: 14px; font-size: 14px; }
 .dot-live { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 0 var(--red); animation: live 2s infinite; }
 @keyframes live { 70% { box-shadow: 0 0 0 10px rgba(255, 61, 31, 0); } }
@@ -413,3 +422,6 @@ main, .foot { position: relative; z-index: 2; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+.made-for { margin: 8px 0 0; min-height: 1.2em; text-align: center; font-size: 12px; letter-spacing: 0.08em; opacity: 0; transition: opacity 0.5s ease; pointer-events: none; }
+.made-for.on { opacity: 0.75; }
