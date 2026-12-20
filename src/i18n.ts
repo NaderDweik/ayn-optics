@@ -4,30 +4,33 @@ import type { Txt } from './data';
 export type Lang = 'en' | 'ar';
 
 const ar: Record<string, string> = {
-  loading: 'نصقل العدسات',
-  'nav.ride': 'الرحلة',
+  loading: 'نعالج الزجاج',
+  'nav.ride': 'جولة الليل',
   'nav.craft': 'الصنعة',
   'nav.make': 'صمّم نظارتك',
   'nav.shop': 'المتجر',
-  'nav.visit': 'فحص النظر',
+  'nav.visit': 'الورشة',
   bag: 'السلة',
-  'hero.eyebrow': 'عمّان · تيتانيوم · منذ 2019',
-  'hero.title': 'دورك<br />الآن.',
-  'hero.lead': 'نظارات شمسية من تيتانيوم بيتا وأسيتات إيطالي، تُشطَّب يدوياً في شارع الرينبو.',
-  'hero.cta': 'صمّم نظارتك',
-  'hero.scroll': 'مرّر لتنطلق',
+  'nav.camp': 'بعد الدوام',
+  'nav.lab': 'المختبر',
+  'nav.spec': 'العيّنات',
+  'hero.eyebrow': 'بصريات الصحراء · تيتانيوم · صقل يدوي',
+  'hero.title': 'أخفِ<br />عينيك.',
+  'hero.lead': 'نظارات شمسية من تيتانيوم بيتا وزجاج بدرجة مخبرية، تُصقل وتُشطَّب يدوياً في ورشة على أطراف الصحراء.',
+  'hero.cta': 'شاهد العيّنات',
+  'hero.scroll': 'مرّر لتقود',
   'hero.all': 'كل النظارات',
-  'ride.b1e': 'أنت ترتديها الآن',
-  'ride.b1': 'انطلق نحو<br />الغروب.',
+  'ride.b1e': 'جولة الليل · 01',
+  'ride.b1': 'انطلق بعد<br />حلول الظلام.',
   'ride.b2e': 'عدسة CR-39 مستقطبة',
   'ride.b2': '99.9% من الوهج<br />اختفى.',
   'ride.b2s': 'انظر خارج العدسة، ثم انظر من خلالها.',
   'ride.b3e': 'UV400 · الفئة 3',
-  'ride.b3': 'مصنوعة لشمس<br />وادي رم.',
+  'ride.b3': 'مصنوعة لشمس<br />الصحراء العليا.',
   'ride.b4e': 'جرّب كل عدسة مباشرة',
   'ride.b4': 'غيّر الضوء.',
   'craft.e': 'مفكّكة قطعة قطعة',
-  'craft.t': 'كل قطعة<br />لها سبب.',
+  'craft.t': 'كل قطعة<br />بمقياسها.',
   'lab.lens': 'عدسة مستقطبة',
   'lab.lensS': 'CR-39، انحناء 6، تسع طبقات طلاء',
   'lab.bridge': 'جسر ثقب المفتاح',
@@ -35,10 +38,10 @@ const ar: Record<string, string> = {
   'lab.hinge': 'مفصل بخمس حلقات',
   'lab.hingeS': 'مُختبر لعشرين ألف فتحة',
   'lab.pads': 'وسادات سيليكون',
-  'lab.padsS': 'طبية، لا تنزلق حتى في آب',
+  'lab.padsS': 'طبية. تثبت عند 45 درجة مئوية.',
   'lab.temple': 'أذرع بنابض',
   'lab.templeS': 'تنثني 12° وتعود',
-  'stat.g': 'غراماً، صحراء بالتيتانيوم',
+  'stat.g': 'غراماً، أرويو بالتيتانيوم',
   'stat.steps': 'خطوة يدوية لكل إطار',
   'stat.uv': 'حماية UV400',
   'cfg.drag': 'اسحب للتدوير',
@@ -52,27 +55,27 @@ const ar: Record<string, string> = {
   'cfg.engrave': 'النقش',
   'cfg.engraveS': 'نقش بالليزر على الذراع اليسرى. حتى 12 حرفاً.',
   'cfg.add': 'أضف إلى السلة',
-  'cfg.fine': 'توصيل مجاني في الأردن فوق 150 دينار · إرجاع خلال 30 يوماً · كفالة سنتين',
+  'cfg.fine': 'توصيل مجاني فوق 150$ · إرجاع خلال 30 يوماً · كفالة سنتين',
   'shop.t': 'نظارات شمسية',
   'f.all': 'الكل',
   'f.metal': 'تيتانيوم',
   'f.acetate': 'أسيتات',
   'f.sport': 'رياضي',
-  'visit.e': 'الاستوديو',
-  'visit.t': 'فحص نظر مجاني.<br />شارع الرينبو.',
-  'visit.l': '20 دقيقة مع أخصائي البصريات، ثم جرّب كل إطار بالتيتانيوم والأسيتات. عدسات طبية جاهزة خلال 48 ساعة.',
+  'visit.e': 'زيارة · المرآب 7',
+  'visit.t': 'الورشة.',
+  'visit.l': 'فحص نظر مجاني، بموعد مسبق. عشرون دقيقة مع أخصائي البصريات، ثم كل إطار على الطاولة. عدسات طبية تُصقل خلال 48 ساعة.',
   'visit.addrT': 'العنوان',
-  'visit.addr': 'شارع الرينبو 41، جبل عمّان',
+  'visit.addr': 'المرآب 7، 4120 طريق كاليتشي',
   'visit.hoursT': 'الساعات',
-  'visit.hours': 'السبت–الخميس 11:00–21:00',
+  'visit.hours': 'الإثنين–السبت 09:00–18:00',
   'visit.phoneT': 'الهاتف',
   'book.t': 'احجز موعداً',
   'book.name': 'اسمك',
-  'book.phone': 'رقم الموبايل (07…)',
+  'book.phone': 'رقم الموبايل',
   'book.go': 'احجز فحص النظر',
-  'foot.l': 'نظارات مصمّمة ومشطّبة في عمّان، الأردن.',
+  'foot.l': 'نظارات مصمّمة ومشطّبة في الصحراء العليا.',
   'foot.made': 'من تنفيذ',
-  'foot.credit': 'إطار البلد: Poly Haven، CC0 · مسح رأس والتر: Roberto Domínguez، CC BY',
+  'foot.credit': 'إطار بيكر: Poly Haven، CC0 · مسح رأس والتر: Roberto Domínguez، CC BY',
   'foot.demo': 'علامة تجريبية، الطلبات ليست حقيقية',
   'bag.t': 'سلتك',
   'bag.total': 'المجموع',
@@ -98,20 +101,20 @@ const ar: Record<string, string> = {
   'fit.round': 'دائري',
   'fit.oval': 'بيضاوي',
   'cmp.without': 'بدون عدسة',
-  'cmp.with': 'عبر عدسة عين المستقطبة',
-  'ch.1': 'دورك',
+  'cmp.with': 'عبر عدسة ميسا المستقطبة',
+  'ch.1': 'الموضوع',
   'o.e': 'تم الطلب',
   'o.t': 'شكراً {name}، نظارتك قيد التحضير.',
   'o.code': 'رقم الطلب',
   'o.items': 'القطع',
-  'o.city': 'المدينة',
+  'o.city': 'الولاية',
   'o.ok': 'تمام',
-  'city.amman': 'عمّان',
-  'city.irbid': 'إربد',
-  'city.zarqa': 'الزرقاء',
-  'city.aqaba': 'العقبة',
-  'city.salt': 'السلط',
-  'city.madaba': 'مادبا',
+  'st.az': 'أريزونا',
+  'st.nv': 'نيفادا',
+  'st.nm': 'نيو مكسيكو',
+  'st.ut': 'يوتا',
+  'st.ca': 'كاليفورنيا',
+  'st.tx': 'تكساس',
   'look.e': 'المجموعة',
   'look.cta': 'صمّمها',
   'ride.hold': 'اضغط مطوّلاً أو Shift للتسارع',
@@ -140,7 +143,7 @@ const enRuntime: Record<string, string> = {
   'o.t': 'Thank you {name}, your frames are being prepared.',
   'o.code': 'Order',
   'o.items': 'Items',
-  'o.city': 'City',
+  'o.city': 'State',
   'o.ok': 'Great',
   'fit.face': 'Face shape',
   'fit.pick': 'Our pick',
@@ -173,7 +176,7 @@ const enRuntime: Record<string, string> = {
 };
 
 const urlLang = new URLSearchParams(location.search).get('lang');
-let lang: Lang = urlLang === 'ar' || urlLang === 'en' ? urlLang : (localStorage.getItem('ayn-lang') as Lang) || 'en';
+let lang: Lang = urlLang === 'ar' || urlLang === 'en' ? urlLang : (localStorage.getItem('mesa-lang') as Lang) || 'en';
 const originals = new Map<Element, string>();
 const listeners: (() => void)[] = [];
 
@@ -184,12 +187,12 @@ export const t = (key: string, vars: Record<string, string | number> = {}): stri
   for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
   return s;
 };
-export const money = (n: number) => (lang === 'ar' ? `${n.toLocaleString('ar-JO')} د.أ` : `JOD ${n}`);
+export const money = (n: number) => (lang === 'ar' ? `${n.toLocaleString('ar-EG')}$` : `$${n}`);
 export const onLang = (fn: () => void) => listeners.push(fn);
 
 export function applyLang(next: Lang = lang): void {
   lang = next;
-  localStorage.setItem('ayn-lang', lang);
+  localStorage.setItem('mesa-lang', lang);
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   document.querySelectorAll<HTMLElement>('[data-i18n],[data-i18n-html]').forEach((el) => {

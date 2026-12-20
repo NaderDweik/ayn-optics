@@ -1,6 +1,7 @@
 // A real 3D head for the hero (test: ?hero=walter). The head and neck bend from the collar in the vertex shader (the
 // shoulders stay put), the frames ride on the same bend, so they cannot slide on the face.
 import * as THREE from 'three';
+import { PRODUCTS } from '../products';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -12,11 +13,7 @@ const SHOULDERS = false;
 const SEAM = { lensZ: 0.5174, seam: [-0.005, 0.028], bottom: [-1.2, -0.72], shade: [-1.2, -0.05] };
 
 /** frames he can wear; fit = nudges after the automatic fit (units: frame widths) */
-export const WALTER_FRAMES = [
-  { id: 'w-madaba', file: '../frames/frame-a.glb', name: 'Madaba', fit: { y: 0, z: 0, s: 1 } },
-  { id: 'w-aqaba', file: '../frames/frame-b.glb', name: 'Aqaba', fit: { y: 0, z: 0, s: 1 } },
-  { id: 'w-ajloun', file: '../frames/frame-c.glb', name: 'Ajloun', fit: { y: 0, z: 0, s: 1 } },
-];
+export const WALTER_FRAMES = PRODUCTS.map((p) => ({ id: p.id, file: '../frames/' + p.file, name: p.name, fit: p.fit }));
 
 /** the chest (normalised y): darkens from shade1 down to shade0, fades out from fade1 down to fade0 */
 /** the jaw's shadow on the neck: darkest at y[0] (under the jaw), gone by y[1] (normalised y) */
@@ -357,16 +354,21 @@ export class WalterHead {
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           // no other brand's marks on our frames, and nothing marked invisible
           if (mats.some((m) => /logo|invisible/i.test(m.name))) o.visible = false;
-          // lenses dark enough for the sun, light enough to see his eyes behind them
+          // lenses keep their own colour but are not see-through: his eyes never show behind them
           for (const m of mats as THREE.MeshPhysicalMaterial[]) {
-            if (!/lens/i.test(m.name)) continue;
+            // lens materials: 'Lenses', 'Lenses.001', or 'glass_…' (frame-e); not frame-a's 'Glasses1/2' frame parts
+            // ...and any see-through material (frame-c's lenses are just 'PaletteMaterial00x')
+            if (!/lens|^glass_/i.test(m.name) && !m.transparent && m.opacity >= 1 && !(m.transmission > 0)) continue;
             m.transmission = 0;
-            m.transparent = true;
-            m.opacity = Math.min(m.opacity, 0.62);
-            m.depthWrite = false;
+            m.transparent = false;
+            m.opacity = 1;
+            m.depthWrite = true;
           }
           o.frustumCulled = false;
         });
+        s.updateMatrixWorld(true);
+        // some models are authored facing another axis: turn them first, then measure
+        s.rotation.y = f.fit.rotY ?? 0;
         s.updateMatrixWorld(true);
         const b = new THREE.Box3().setFromObject(s, true);
         const sz = b.getSize(new THREE.Vector3());

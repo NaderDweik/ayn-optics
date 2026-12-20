@@ -41,29 +41,29 @@ function filterFor(id: TintId, k: number): string {
 }
 
 const CSS = `
-.ayn-lens{position:fixed;left:0;top:0;width:120px;height:120px;margin:0;z-index:9999;
+.mesa-lens{position:fixed;left:0;top:0;width:120px;height:120px;margin:0;z-index:9999;
   pointer-events:none;opacity:0;transition:opacity .25s ease;will-change:transform,opacity}
-.ayn-lens.on{opacity:1}
-.ayn-lens-in{position:absolute;inset:0;border-radius:50%;pointer-events:none;overflow:hidden;
+.mesa-lens.on{opacity:1}
+.mesa-lens-in{position:absolute;inset:0;border-radius:50%;pointer-events:none;overflow:hidden;
   transform:scale(1);transition:transform .22s cubic-bezier(.2,.8,.2,1);
   -webkit-backdrop-filter:var(--lens-f);backdrop-filter:var(--lens-f);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.34),inset 0 0 14px rgba(255,255,255,.10),inset 0 -6px 14px -8px rgba(var(--lens-rgb),.55),
     0 0 0 1px rgba(0,0,0,.28)}
-.ayn-lens-in::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+.mesa-lens-in::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   background:rgba(var(--lens-rgb),.06);transition:background .4s ease}
-.ayn-lens-in::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+.mesa-lens-in::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   background:radial-gradient(ellipse 34% 20% at 30% 20%,rgba(255,255,255,.30),rgba(255,255,255,.05) 60%,transparent 76%),radial-gradient(ellipse 22% 10% at 72% 84%,rgba(255,255,255,.10),transparent 80%)}
-.ayn-lens.link .ayn-lens-in{transform:scale(1.08)}
-.ayn-lens.down .ayn-lens-in{transform:scale(.85)}
-.ayn-grade,.ayn-wipe{position:fixed;inset:0;z-index:40;pointer-events:none}
-.ayn-grade{display:none!important}
+.mesa-lens.link .mesa-lens-in{transform:scale(1.08)}
+.mesa-lens.down .mesa-lens-in{transform:scale(.85)}
+.mesa-grade,.mesa-wipe{position:fixed;inset:0;z-index:40;pointer-events:none}
+.mesa-grade{display:none!important}
 #gl{filter:var(--grade-f,none);transition:filter .6s ease}
-.ayn-wipe{opacity:0;-webkit-backdrop-filter:var(--wipe-f);backdrop-filter:var(--wipe-f);
+.mesa-wipe{opacity:0;-webkit-backdrop-filter:var(--wipe-f);backdrop-filter:var(--wipe-f);
   -webkit-mask-image:linear-gradient(115deg,#000 0,#000 40%,transparent 60%,transparent 100%);
   mask-image:linear-gradient(115deg,#000 0,#000 40%,transparent 60%,transparent 100%);
   -webkit-mask-size:250% 100%;mask-size:250% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
   -webkit-mask-position:100% 0;mask-position:100% 0}
-@media (prefers-reduced-motion:reduce){.ayn-lens,.ayn-lens-in,.ayn-lens-in::before{transition:none}}
+@media (prefers-reduced-motion:reduce){.mesa-lens,.mesa-lens-in,.mesa-lens-in::before{transition:none}}
 `;
 
 const INTERACTIVE = 'a,button,[role=button],input,label';
@@ -85,10 +85,10 @@ export function initLensGrade(onGrade?: (g: GradeParams) => void): {
 
   // ---------- Part B: site grade ----------
   const grade = document.createElement('div');
-  grade.className = 'ayn-grade';
+  grade.className = 'mesa-grade';
   grade.setAttribute('aria-hidden', 'true');
   const wipe = document.createElement('div');
-  wipe.className = 'ayn-wipe';
+  wipe.className = 'mesa-wipe';
   wipe.setAttribute('aria-hidden', 'true');
   document.body.append(grade, wipe);
 
@@ -152,10 +152,10 @@ export function initLensGrade(onGrade?: (g: GradeParams) => void): {
 
   if (fine) {
     lens = document.createElement('div');
-    lens.className = 'ayn-lens';
+    lens.className = 'mesa-lens';
     lens.setAttribute('aria-hidden', 'true');
     const inner = document.createElement('div');
-    inner.className = 'ayn-lens-in';
+    inner.className = 'mesa-lens-in';
     lens.appendChild(inner);
     document.body.appendChild(lens);
 

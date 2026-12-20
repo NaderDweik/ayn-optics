@@ -138,12 +138,12 @@ const mouthW = MOUTH[0].distanceTo(MOUTH[1]);
 /** rotation centre of the head mesh (group units) */
 const HEAD_C = new THREE.Vector3((HEAD.centre[0] / FACE.w - 0.5) * IA, 0.5 - HEAD.centre[1] / FACE.h, 0);
 
-/** sun disc colour per tint, as a pure hue (ember keeps the photo as shot) */
+/** sun disc colour per tint, as a pure hue (MESA: a dusty high-desert sun, never the old red) */
 const SUN_HUE: Record<string, [number, number, number, number]> = {
-  ember: [1, 0.3, 0.12, 0],
-  ice: [0.12, 0.5, 1, 1],
-  smoke: [0.45, 0.62, 0.42, 1],
-  amber: [1, 0.62, 0.1, 1],
+  ember: [0.98, 0.48, 0.1, 1],
+  ice: [0.16, 0.56, 0.98, 1],
+  smoke: [0.5, 0.6, 0.42, 1],
+  amber: [1, 0.74, 0.16, 1],
   clear: [0.62, 0.74, 1, 1],
 };
 
@@ -323,7 +323,7 @@ export class Stage {
   puppet: { yaw: number; pitch: number; gx: number; gy: number; blink: number; smile: number; brow: number } | null = null;
   private headP = new THREE.Vector2();
   private rim!: THREE.DirectionalLight;
-  private rimTarget = new THREE.Color('#ff4a2a');
+  private rimTarget = new THREE.Color('#ff8a32');
   private gz = { x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, t0: 0, dur: 0.05, next: 0 };
   private blinkT = -9;
   private blinkTwice = false;
@@ -335,7 +335,7 @@ export class Stage {
     this.nextBlink = t + 2 + Math.random() * 4;
   }
   private headV = new THREE.Vector2();
-  private hueTarget = new THREE.Vector4(1, 0.3, 0.12, 0);
+  private hueTarget = new THREE.Vector4(0.98, 0.48, 0.1, 1);
   private sunTarget = [new THREE.Color(0.42, 0.03, 0.02), new THREE.Color(0.62, 0.1, 0.04)];
 
   private setPR(pr: number): void {
@@ -381,7 +381,7 @@ export class Stage {
     this.pivot.add(this.glasses.group);
     const key = new THREE.DirectionalLight('#ffffff', 1.4);
     key.position.set(2, 3, 4);
-    const rim = new THREE.DirectionalLight('#ff4a2a', 2.2);
+    const rim = new THREE.DirectionalLight('#ff8a32', 2.2);
     this.rim = rim;
     rim.position.set(-3, 1, -3);
     this.studio.add(key, rim);
@@ -439,7 +439,7 @@ export class Stage {
       depthWrite: false,
       depthTest: false,
       uniforms: {
-        map: { value: tex }, uO: { value: 0 }, uT: { value: 0 }, uHue: { value: new THREE.Vector4(1, 0.3, 0.12, 0) }, uZoom: { value: 0 },
+        map: { value: tex }, uO: { value: 0 }, uT: { value: 0 }, uHue: { value: new THREE.Vector4(0.98, 0.48, 0.1, 1) }, uZoom: { value: 0 },
         uSize: { value: new THREE.Vector2(FACE.w, FACE.h) },
         uEyeC: { value: EYES.map((e) => e.c) }, uEyeAB: { value: EYES.map((e) => e.ab) }, uIris: { value: EYES.map((e) => e.iris) },
         uShine: { value: EYES.map((e) => e.shine) }, uWhite: { value: EYES.map((e) => e.white) }, uIrisTex: { value: irisTex },
@@ -684,9 +684,9 @@ export class Stage {
       key.position.set(-1.6, 2.2, 2.5);
       const fill = new THREE.DirectionalLight('#9fb4ff', 0.35);
       fill.position.set(2.5, -0.5, 1.5);
-      const rimW = new THREE.DirectionalLight('#ff5a32', 3.2);
+      const rimW = new THREE.DirectionalLight('#ff8f3a', 3.2);
       rimW.position.set(2.2, 1.2, -2.5);
-      const rimW2 = new THREE.DirectionalLight('#ff5a32', 1.6);
+      const rimW2 = new THREE.DirectionalLight('#ff8f3a', 1.6);
       rimW2.position.set(-2.4, 0.6, -2.5);
       this.camera.add(key, fill, rimW, rimW2);
       w.wear(HERO3D_FRAMES[0].id);
@@ -695,7 +695,8 @@ export class Stage {
 
     this.ride = new Ride(this.light);
     this.ride.scene.environment = this.studio.environment;
-    this.ride.camera.add(this.pov.group);
+    // (first-person glasses on the camera are off in the chase view) this.ride.camera.add(this.pov.group);
+    this.pov.group.visible = false;
     this.ride.scene.add(this.ride.camera);
     this.pov.group.position.set(0, -0.035, -0.3);
     this.pov.group.scale.setScalar(0.74);
@@ -737,7 +738,7 @@ export class Stage {
     // the ride seen through a real camera lens: speed blur towards the vanishing point, colour fringing at the edges,
     // flare ghosts from the sun (in the lens colour), vignette and grain
     this.look = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uRush: { value: 0 }, uHue: { value: new THREE.Color(1, 0.3, 0.12) }, uT: { value: 0 }, uAsp: { value: 1 } },
+      uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uRush: { value: 0 }, uHue: { value: new THREE.Color(0.98, 0.48, 0.1) }, uT: { value: 0 }, uAsp: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uSun; uniform float uRush; uniform vec3 uHue; uniform float uT; uniform float uAsp; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -823,7 +824,7 @@ export class Stage {
           outgoingLight += vec3(1.0, 0.92, 0.85) * (smoothstep(0.045, 0.0, abs(sw)) * 1.6 + smoothstep(0.12, 0.0, abs(sw)) * 0.25);
           #include <opaque_fragment>`);
     };
-    this.glasses.lensMat.customProgramCacheKey = () => 'ayn-sweep';
+    this.glasses.lensMat.customProgramCacheKey = () => 'mesa-sweep';
     addEventListener('pointermove', (e) => {
       this.pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
       if (e.pointerType === 'mouse') this.lastMove = performance.now();
@@ -900,7 +901,7 @@ export class Stage {
     scene.add(holder);
     const l = new THREE.DirectionalLight('#ffffff', 1.4);
     l.position.set(2, 3, 4);
-    const r = new THREE.DirectionalLight('#ff4a2a', 2);
+    const r = new THREE.DirectionalLight('#ff8a32', 2);
     r.position.set(-3, 1, -3);
     scene.add(l, r);
     const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
@@ -1293,8 +1294,10 @@ export class Stage {
     }
     if (w.mode === 'ride') {
       const r = this.ride;
-      // leaving Amman for Wadi Rum: in over the 2nd beat's end, full desert at "Built for the Wadi Rum sun"
-      r.desert = THREE.MathUtils.smoothstep(c.ride, 0.44, 0.6);
+      // leaving town for the open desert: in over the 2nd beat's end, full desert at "Built for the high-desert sun"
+      // "Night run": open desert from the first frame (no town); dusk at the start of the section, deep night by the end
+      r.desert = 1;
+      r.night = THREE.MathUtils.smoothstep(c.ride, 0.08, 0.92);
       r.update(dt, c.speed, this.pointerS.x, this.pointerS.y, -this.pointerS.x * 0.04);
       this.cmp.enabled = w.compare >= 0;
       this.cmp.uniforms.uSplit.value = w.compare;

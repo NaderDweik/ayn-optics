@@ -76,7 +76,7 @@ export class TryOn {
     this.pdEl = document.createElement('div');
     this.pdEl.className = 'to-pd';
     this.pdEl.hidden = true;
-    this.pdEl.style.cssText = 'position:absolute;left:16px;top:16px;z-index:3;font:500 13px var(--body,sans-serif);color:#f3efe9;background:rgba(10,9,9,.55);padding:8px 12px;border-radius:12px;backdrop-filter:blur(8px);line-height:1.35';
+    this.pdEl.style.cssText = 'position:absolute;left:16px;top:16px;z-index:3;font:500 13px var(--body,sans-serif);color:#efe6d2;background:rgba(12,11,9,.55);padding:8px 12px;border-radius:12px;backdrop-filter:blur(8px);line-height:1.35';
     this.root.querySelector('.to-stage')!.appendChild(this.pdEl);
     this.shareBtn = document.createElement('button');
     this.shareBtn.type = 'button';
@@ -373,9 +373,9 @@ export class TryOn {
     g.fillStyle = '#fff';
     g.font = '600 34px "Space Grotesk", sans-serif';
     const c = this.getConfig();
-    g.fillText(`AYN · ${byId(models, c.model).name.en} · ${byId(tints, c.tint).name.en}`, 32, h - 34);
+    g.fillText(`MESA · ${byId(models, c.model).name.en} · ${byId(tints, c.tint).name.en}`, 32, h - 34);
     const a = document.createElement('a');
-    a.download = `ayn-${c.model}.png`;
+    a.download = `mesa-${c.model}.png`;
     a.href = out.toDataURL('image/png');
     a.click();
     this.shareBtn.textContent = L.share[getLang()];
@@ -419,10 +419,10 @@ export class TryOn {
       tint: byId(tints, c.tint).name[lg],
       lang: lg,
     });
-    const file = new File([blob], `ayn-${c.model}-poster.jpg`, { type: 'image/jpeg' });
+    const file = new File([blob], `mesa-${c.model}-poster.jpg`, { type: 'image/jpeg' });
     try {
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `AYN · ${m.name[lg]}` });
+        await navigator.share({ files: [file], title: `MESA · ${m.name[lg]}` });
         return;
       }
     } catch (e) {

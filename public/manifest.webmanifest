@@ -1,11 +1,11 @@
 {
-  "name": "AYN · Eyewear from Amman",
-  "short_name": "AYN",
+  "name": "MESA · Desert optics",
+  "short_name": "MESA",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0909",
-  "theme_color": "#0a0909",
+  "background_color": "#0c0b09",
+  "theme_color": "#0c0b09",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

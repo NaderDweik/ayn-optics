@@ -849,7 +849,7 @@ export class Glasses {
     const dark = new THREE.Color(f.color).getHSL({ h: 0, s: 0, l: 0 }).l < 0.3;
     const txt = (s: string) => textTexture(s, dark ? '#b9bcc2' : '#2b2b2e', dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.5)');
     this.logoMat.map?.dispose();
-    this.logoMat.map = txt('AYN · AMMAN');
+    this.logoMat.map = txt('MESA · HIGH DESERT');
     this.logoMat.needsUpdate = true;
     this.setEngraving(this.engraving, true);
   }

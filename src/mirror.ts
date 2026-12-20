@@ -46,12 +46,12 @@ const remap = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
 const CSS = `
 .mirror-self{position:absolute;left:clamp(14px,2.4vw,32px);bottom:clamp(14px,2.4vw,32px);z-index:30;display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}
 .mirror-self[hidden]{display:none}
-.mirror-self .mirror-ring{width:96px;height:96px;border-radius:50%;overflow:hidden;padding:0;border:0;background:var(--bg,#0a0909);box-shadow:0 0 0 1px var(--mute,#8a8580);cursor:pointer;pointer-events:auto;transition:box-shadow .4s}
-.mirror-self.is-tracking .mirror-ring{box-shadow:0 0 0 1px var(--red,#ff3d1f),0 0 14px rgba(255,61,31,.35);animation:mirror-pulse 2.4s ease-in-out infinite}
+.mirror-self .mirror-ring{width:96px;height:96px;border-radius:50%;overflow:hidden;padding:0;border:0;background:var(--bg,#0c0b09);box-shadow:0 0 0 1px var(--mute,#8a8580);cursor:pointer;pointer-events:auto;transition:box-shadow .4s}
+.mirror-self.is-tracking .mirror-ring{box-shadow:0 0 0 1px var(--red,#f2c230),0 0 14px rgba(242,194,48,.35);animation:mirror-pulse 2.4s ease-in-out infinite}
 .mirror-self.is-error .mirror-ring{opacity:.35}
 .mirror-self video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
-.mirror-self .mirror-cap{font-family:var(--body,system-ui,sans-serif);font-size:10px;letter-spacing:.08em;color:var(--ink,#f3efe9);opacity:.75;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.6)}
-@keyframes mirror-pulse{0%,100%{box-shadow:0 0 0 1px var(--red,#ff3d1f),0 0 8px rgba(255,61,31,.2)}50%{box-shadow:0 0 0 1px var(--red,#ff3d1f),0 0 20px rgba(255,61,31,.5)}}
+.mirror-self .mirror-cap{font-family:var(--body,system-ui,sans-serif);font-size:10px;letter-spacing:.08em;color:var(--ink,#efe6d2);opacity:.75;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+@keyframes mirror-pulse{0%,100%{box-shadow:0 0 0 1px var(--red,#f2c230),0 0 8px rgba(242,194,48,.2)}50%{box-shadow:0 0 0 1px var(--red,#f2c230),0 0 20px rgba(242,194,48,.5)}}
 @media (max-width:700px){.mirror-self .mirror-ring{width:72px;height:72px}}
 @media (prefers-reduced-motion:reduce){.mirror-self.is-tracking .mirror-ring{animation:none}}
 `;

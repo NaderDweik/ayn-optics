@@ -1,7 +1,34 @@
 // "Scroll to ride": a procedural dusk city seen from the road, endlessly streaming towards the camera.
 // Buildings with lit windows (instanced + shader), street lights, tail lights, oncoming headlights, skyline.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import demUrl from '../assets/wadirum-height.webp';
+
+/** the old town leg + first-person bike rig are switched off (code kept): "Night run" is a chase view of the RV in open desert */
+const TOWN = false;
+const BIKE = false;
+export const MPH = 2.23694; // m/s -> mph (the readout in main.ts must use this instead of 3.6)
+const RV_URL = `${import.meta.env.BASE_URL}models/props/rv.glb`;
+const RV_LEN = 7; // metres
+const RV_X = 2.9; // right-hand lane
+const rvLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+/** critically damped smoothing of one value (no allocation) */
+class Sd {
+  v = 0;
+  constructor(public x = 0) {}
+  step(target: number, smooth: number, dt: number): number {
+    const om = 2 / smooth;
+    const ox = om * dt;
+    const ex = 1 / (1 + ox + 0.48 * ox * ox + 0.235 * ox * ox * ox);
+    const ch = this.x - target;
+    const t = (this.v + om * ch) * dt;
+    this.v = (this.v - om * t) * ex;
+    this.x = target + (ch + t) * ex;
+    return this.x;
+  }
+}
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const LOOP = 240; // length of the treadmill in metres
@@ -59,8 +86,43 @@ export class Ride {
   private dust: THREE.Points;
   private dustMat: THREE.PointsMaterial;
   private dustAmt = 0;
-  private sea!: THREE.ShaderMaterial;
-  /** 0 = city, 1 = Wadi Rum (set by the lead from scroll) */
+  private sea?: THREE.ShaderMaterial;
+  /** 0 = dusk, 1 = deep night (set by the lead from scroll) */
+  night = 0;
+  private hemi!: THREE.HemisphereLight;
+  private sunL!: THREE.DirectionalLight;
+  private moonL!: THREE.DirectionalLight;
+  private fillL!: THREE.DirectionalLight;
+  private nightU = { value: 0 };
+  private rvU = { value: new THREE.Vector3(RV_X, 0, 0) };
+  private nightFog = new THREE.Color('#04060e');
+  private nightCol = new THREE.Color('#4a63b8');
+  private nightGround = new THREE.Color('#05060e');
+  // the RV and its effects
+  private rv = new THREE.Group();
+  private rvBody = new THREE.Group();
+  private rvReady = false;
+  private rvLen = RV_LEN;
+  private rvConeMat!: THREE.ShaderMaterial;
+  private rvGlow: THREE.Sprite[] = [];
+  private rvSpot!: THREE.SpotLight;
+  private rvTailPool!: THREE.Mesh;
+  private dustT!: THREE.Points;
+  private dustTMat!: THREE.ShaderMaterial;
+  private dtPos!: Float32Array;
+  private dtAge!: Float32Array;
+  private dtLife!: Float32Array;
+  private dtVel!: Float32Array;
+  private dtN = 0;
+  private camX = new Sd(1);
+  private camY = new Sd(3);
+  private camD = new Sd(10.5);
+  private lookX = new Sd(RV_X);
+  private rvYaw = new Sd();
+  private rvRoll = new Sd();
+  private rvPitch = new Sd();
+  private rvBob = new Sd();
+  /** 0 = town, 1 = open desert (set by the lead from scroll) */
   desert = 0;
   private moodFog = new THREE.Color('#1a0a1e');
   private tgtFog = new THREE.Color();
@@ -99,16 +161,16 @@ export class Ride {
   constructor(light: boolean) {
     const s = this.scene;
     s.fog = new THREE.FogExp2('#1a0a1e', 0.0105);
-    this.camera.position.set(0.9, 1.25, 0);
+    this.camera.position.set(0.9, 3, 10.5);
 
     // sky dome with sun
     this.sky = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+      uniforms: { uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uNight: this.nightU },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec3 vP; uniform float uTime; uniform vec3 uTint;
+      fragmentShader: `varying vec3 vP; uniform float uTime; uniform vec3 uTint; uniform float uNight;
         void main(){
           float y = vP.y;
           vec3 c = mix(vec3(1.0,0.42,0.18), vec3(0.75,0.12,0.35), smoothstep(0.0,0.12,y));
@@ -121,10 +183,20 @@ export class Ride {
           // thin cloud bands
           float band = sin(vP.y*90.0 + sin(vP.x*6.0)*2.0) * 0.5 + 0.5;
           c = mix(c, c*vec3(0.6,0.4,0.6), band * smoothstep(0.02,0.08,y) * (1.0-smoothstep(0.1,0.2,y)) * 0.35);
-          // stars
+          // dusk -> night: the glow sinks, the zenith goes deep blue, a faint horizon band stays
+          float ny = max(y, 0.0);
+          vec3 nc = mix(vec3(0.07,0.09,0.17), vec3(0.008,0.014,0.05), smoothstep(0.0,0.5,ny));
+          nc += vec3(0.16,0.07,0.06) * (1.0 - smoothstep(0.0,0.09,ny)) * 0.55;
+          nc += vec3(0.06,0.09,0.2) * pow(max(dot(vP, normalize(vec3(-0.35,0.55,-0.75))),0.0), 40.0);
+          c = mix(c, nc, uNight);
+          // stars (denser and brighter with the night)
           vec3 q = floor(vP*300.0);
           float st = fract(sin(dot(q, vec3(12.9898,78.233,37.719)))*43758.5453);
-          c += vec3(step(0.9985, st)) * smoothstep(0.35,0.6,y) * (0.6+0.4*sin(uTime*3.0+st*50.0));
+          float thr = mix(0.9985, 0.992, uNight);
+          c += vec3(step(thr, st)) * smoothstep(0.05+0.3*(1.0-uNight),0.5,y) * mix(0.6, 1.4, uNight) * (0.6+0.4*sin(uTime*3.0+st*50.0));
+          // moon
+          vec3 md = normalize(vec3(-0.35,0.55,-0.75));
+          c += vec3(0.9,0.95,1.2) * smoothstep(0.9993,0.9996,dot(vP,md)) * uNight;
           gl_FragColor = vec4(c * uTint,1.);
         }`,
     });
@@ -207,11 +279,20 @@ export class Ride {
     road.position.z = -500;
     s.add(road);
 
-    s.add(new THREE.HemisphereLight('#ff7a50', '#120818', 0.7));
+    this.hemi = new THREE.HemisphereLight('#ff7a50', '#120818', 0.7);
+    s.add(this.hemi);
     const sun = new THREE.DirectionalLight('#ff8a5a', 1.2);
     sun.position.set(30, 20, -100);
     s.add(sun);
+    this.sunL = sun;
+    // cool moon from the front-left, warm fill from behind (so the RV's back reads at dusk too)
+    this.moonL = new THREE.DirectionalLight('#8aa4ff', 0);
+    this.moonL.position.set(-35, 55, -75);
+    this.fillL = new THREE.DirectionalLight('#ffc08a', 0.9);
+    this.fillL.position.set(12, 16, 40);
+    s.add(this.moonL, this.fillL);
 
+    if (TOWN) {
     // buildings: instanced boxes with procedural windows
     const winMat = new THREE.ShaderMaterial({
       fog: true,
@@ -443,7 +524,9 @@ export class Ride {
       this.city(car);
       this.movers.push({ obj: car, speed: oncoming ? 2.2 : 0.35 });
     }
-    this.buildBike(light);
+    } // TOWN
+    if (BIKE) this.buildBike(light);
+    this.buildRV(light);
     this.patchBend();
     // the desert is far down the page: build it when the browser is idle, never during the intro
     const go = () => void this.loadTerrain(light ? 4 : 2).catch(() => undefined);
@@ -451,11 +534,266 @@ export class Ride {
     setTimeout(() => (ric ? ric(go, { timeout: 4000 }) : go()), 6000);
   }
 
+  // ---------------------------------------------------------------- the RV
+  /** load the user's RV, fit it, add headlight cones, tail glows, spot light and the dust trail */
+  private buildRV(light: boolean): void {
+    const s = this.scene;
+    this.rv.userData.noBend = true;
+    this.rv.position.set(RV_X, 0, 0);
+    this.rv.add(this.rvBody);
+    s.add(this.rv);
+
+    // headlight cones: soft additive volumes
+    this.rvConeMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false,
+      uniforms: { uOp: { value: 0.2 }, uCol: { value: new THREE.Color('#ffd9a0') } },
+      vertexShader: `varying float vT; varying float vF; void main(){
+        vT = uv.y; vec4 mv = modelViewMatrix * vec4(position,1.);
+        vF = pow(abs(dot(normalize(normalMatrix*normal), normalize(-mv.xyz))), 1.6);
+        gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: 'varying float vT; varying float vF; uniform float uOp; uniform vec3 uCol; void main(){ float a = pow(vT, 1.8) * vF * uOp; gl_FragColor = vec4(uCol * a, a); }',
+    });
+    const coneG = new THREE.ConeGeometry(3.4, 30, 20, 1, true);
+    coneG.translate(0, -15, 0); // apex at the origin, opening towards -y
+    coneG.rotateX(Math.PI / 2); // opening towards -z
+    coneG.rotateX(0.05);
+    this.rv.userData.cones = [-1, 1].map((sx) => {
+      const m = new THREE.Mesh(coneG, this.rvConeMat);
+      m.userData.sx = sx;
+      m.renderOrder = 5;
+      this.rv.add(m);
+      return m;
+    });
+    // headlight pool on the road
+    const sp = new THREE.SpotLight('#ffe2b0', 0, 60, 0.42, 0.85, 1.2);
+    sp.castShadow = false;
+    this.rv.add(sp, sp.target);
+    this.rvSpot = sp;
+
+    // soft glow texture
+    const gc = document.createElement('canvas');
+    gc.width = gc.height = 64;
+    const gg = gc.getContext('2d')!;
+    const gr = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.25, 'rgba(255,255,255,0.5)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    gg.fillStyle = gr;
+    gg.fillRect(0, 0, 64, 64);
+    const glowTex = new THREE.CanvasTexture(gc);
+    for (const sx of [-1, 1]) {
+      const sm = new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color('#ff2a14').multiplyScalar(2.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      const sprite = new THREE.Sprite(sm);
+      sprite.userData.sx = sx;
+      this.rv.add(sprite);
+      this.rvGlow.push(sprite);
+    }
+    // red wash on the road behind
+    this.rvTailPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color('#ff1a08'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    this.rvTailPool.position.set(0, 0.04, RV_LEN / 2 + 2.4);
+    this.rv.add(this.rvTailPool);
+
+    // dust trail
+    const n = light ? 110 : 220;
+    this.dtN = n;
+    this.dtPos = new Float32Array(n * 3);
+    this.dtAge = new Float32Array(n).fill(1);
+    this.dtLife = new Float32Array(n);
+    this.dtVel = new Float32Array(n * 4);
+    const seed = new Float32Array(n);
+    for (let i = 0; i < n; i++) seed[i] = Math.random();
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(this.dtPos, 3).setUsage(THREE.DynamicDrawUsage));
+    dg.setAttribute('aAge', new THREE.BufferAttribute(this.dtAge, 1).setUsage(THREE.DynamicDrawUsage));
+    dg.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    dg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    this.dustTMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      uniforms: { uPx: { value: 700 }, uAmt: { value: 0 }, uNight: this.nightU, uCol: { value: new THREE.Color('#b59b80') } },
+      vertexShader: `attribute float aAge; attribute float aSeed; varying float vA; varying float vAge; uniform float uPx;
+        void main(){
+          vec4 mv = modelViewMatrix * vec4(position,1.);
+          float d = max(0.1, -mv.z);
+          float size = (1.2 + aSeed * 1.4) * (0.5 + aAge * 3.2);
+          gl_PointSize = clamp(size * uPx / d, 1.0, 260.0);
+          vAge = aAge;
+          vA = (1.0 - aAge) * smoothstep(0.0, 0.08, aAge) * smoothstep(0.6, 3.5, d);
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying float vA; varying float vAge; uniform float uAmt; uniform float uNight; uniform vec3 uCol;
+        void main(){
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          float a = pow(max(1.0 - r, 0.0), 1.7) * vA * uAmt * 0.42;
+          vec3 c = uCol * mix(1.0, 0.32, uNight);
+          c += vec3(0.5, 0.06, 0.02) * (1.0 - smoothstep(0.0, 0.35, vAge)) * uNight * 0.5;
+          gl_FragColor = vec4(c, a); }`,
+    });
+    this.dustT = new THREE.Points(dg, this.dustTMat);
+    this.dustT.userData.noBend = true;
+    this.dustT.frustumCulled = false;
+    this.dustT.renderOrder = 6;
+    s.add(this.dustT);
+
+    rvLoader
+      .loadAsync(RV_URL)
+      .then((g) => {
+        const m = g.scene;
+        m.updateMatrixWorld(true);
+        let box = new THREE.Box3().setFromObject(m);
+        const size = box.getSize(new THREE.Vector3());
+        // length axis = the longer horizontal one
+        const alongX = size.x > size.z;
+        // tail lights tell front from back
+        const rear = new THREE.Box3();
+        m.traverse((o) => {
+          if (/LightRed/i.test(o.name)) rear.expandByObject(o);
+        });
+        const wrap = new THREE.Group();
+        wrap.add(m);
+        if (alongX) wrap.rotation.y = Math.PI / 2; // length onto z
+        wrap.updateMatrixWorld(true);
+        box = new THREE.Box3().setFromObject(wrap);
+        if (!rear.isEmpty()) {
+          const rr = rear.clone().applyMatrix4(wrap.matrixWorld.clone()); // wrap rotation applied on top
+          const cz = (rr.min.z + rr.max.z) / 2 - (box.min.z + box.max.z) / 2;
+          if (cz < 0) wrap.rotation.y += Math.PI; // rear must end up on +z
+        }
+        wrap.updateMatrixWorld(true);
+        box = new THREE.Box3().setFromObject(wrap);
+        const k = RV_LEN / (box.max.z - box.min.z);
+        wrap.scale.setScalar(k);
+        wrap.updateMatrixWorld(true);
+        box = new THREE.Box3().setFromObject(wrap);
+        wrap.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+        const dims = box.getSize(new THREE.Vector3());
+        this.rvLen = dims.z;
+        m.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.frustumCulled = false;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const mt of mats as THREE.MeshStandardMaterial[]) {
+            mt.envMapIntensity = 0.55;
+            if (/LightRed|LightBackWhite/i.test(mt.name) || /LightRed/i.test(mesh.name)) {
+              mt.emissive = new THREE.Color('#ff2a14');
+              mt.emissiveIntensity = 2.2;
+            }
+          }
+        });
+        this.rvBody.add(wrap);
+        // lamp positions from the fitted size
+        const hw = dims.x * 0.36;
+        const front = -dims.z / 2;
+        const rearZ = dims.z / 2;
+        for (const c of this.rv.userData.cones as THREE.Mesh[]) c.position.set(c.userData.sx * hw, dims.y * 0.2, front + 0.1);
+        for (const g2 of this.rvGlow) g2.position.set(g2.userData.sx * hw * 0.95, dims.y * 0.3, rearZ + 0.08);
+        for (const g2 of this.rvGlow) g2.scale.setScalar(1.5);
+        this.rvSpot.position.set(0, dims.y * 0.25, front + 0.2);
+        this.rvSpot.target.position.set(0, 0, front - 24);
+        this.rvTailPool.position.z = rearZ + 2.6;
+        this.rvReady = true;
+        this.rv.visible = true;
+      })
+      .catch(() => undefined);
+    this.rv.visible = false;
+  }
+
+  /** place the RV, light it, emit the dust and drive the chase camera */
+  private updateRV(dt: number, speed: number, mx: number, my: number, bv: number): void {
+    const sdt = Math.min(dt, 0.05);
+    const sf = clamp(speed / 45, 0, 1.6); // speed factor
+    const vib = Math.min(speed / 40, 1);
+    const rush = Math.max(0, (speed - 60) / 50);
+    const n = this.night;
+    // body: yaw into the bend, roll outwards, pitch on crests, tiny suspension buzz
+    const yaw = this.rvYaw.step(-clamp(this.bendU.value * YAW_K, -YAW_MAX, YAW_MAX) * 0.9, 0.5, sdt);
+    const roll = this.rvRoll.step(-this.roll * 0.2, 0.35, sdt);
+    const pitch = this.rvPitch.step(clamp(this.riseU.value * 420, -0.05, 0.05) + rush * 0.012, 0.45, sdt);
+    const bob = this.rvBob.step(Math.sin(this.time * 17) * 0.008 * vib + Math.sin(this.time * 6.3) * 0.012 * vib, 0.08, sdt);
+    this.rv.position.set(RV_X + this.rvYaw.x * 0.0, 0, 0);
+    this.rvBody.position.y = Math.max(0, bob + 0.01);
+    this.rvBody.rotation.set(pitch, yaw, roll, 'YXZ');
+    this.rvU.value.set(this.rv.position.x, 0, 0);
+
+    // lights: cones + pool grow with the dark, tail glows pulse a little with speed
+    this.rvConeMat.uniforms.uOp.value = 0.05 + 0.3 * n;
+    this.rvSpot.intensity = 6 + 340 * n;
+    const tail = 0.7 + 0.5 * n + 0.15 * Math.sin(this.time * 9);
+    for (const g of this.rvGlow) (g.material as THREE.SpriteMaterial).opacity = Math.min(1, tail);
+    ((this.rvTailPool.material as THREE.MeshBasicMaterial).opacity) = 0.12 + 0.4 * n;
+
+    // dust trail
+    const U = this.dustTMat.uniforms;
+    U.uAmt.value = clamp(0.2 + sf * 0.9, 0, 1.3);
+    const P = this.dustT.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const A = this.dustT.geometry.getAttribute('aAge') as THREE.BufferAttribute;
+    const step = speed * sdt;
+    const emit = clamp(sdt * (4 + sf * 26), 0, 1);
+    const rz = this.rvLen / 2;
+    let any = false;
+    for (let i = 0; i < this.dtN; i++) {
+      let age = this.dtAge[i];
+      if (age >= 1) {
+        if (Math.random() < emit && this.rvReady) {
+          // kicked up by a rear wheel
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.dtPos[i * 3] = this.rv.position.x + side * rand(0.7, 1.2);
+          this.dtPos[i * 3 + 1] = rand(0.15, 0.5);
+          this.dtPos[i * 3 + 2] = rz - 0.9 + rand(-0.4, 0.4);
+          this.dtLife[i] = rand(1.3, 2.4);
+          this.dtVel[i * 4] = side * rand(0.2, 1.4) + rand(-0.4, 0.4); // sideways drift
+          this.dtVel[i * 4 + 1] = rand(0.25, 1.1); // rise
+          this.dtVel[i * 4 + 2] = rand(0.45, 0.85); // share of the world speed it keeps
+          age = 0;
+        } else {
+          this.dtAge[i] = 1;
+          continue;
+        }
+      } else {
+        age += sdt / this.dtLife[i];
+        if (age > 1) age = 1;
+        this.dtPos[i * 3] += this.dtVel[i * 4] * sdt;
+        this.dtPos[i * 3 + 1] += this.dtVel[i * 4 + 1] * sdt;
+        this.dtVel[i * 4 + 1] *= 0.985;
+        this.dtVel[i * 4] *= 0.98;
+        this.dtPos[i * 3 + 2] += step * this.dtVel[i * 4 + 2];
+        if (this.dtPos[i * 3 + 2] > this.camera.position.z + 1) age = 1;
+      }
+      this.dtAge[i] = age;
+      any = true;
+    }
+    P.needsUpdate = any;
+    A.needsUpdate = any;
+
+    // chase camera: behind and above, wider in bends, lower at speed
+    const mid = clamp(speed / 70, 0, 1);
+    const swing = -bv * 2.6;
+    const tx = RV_X - 1.7 + swing + mx * 1.1;
+    const cx = this.camX.step(tx, 0.7, sdt);
+    const cy = this.camY.step(3.05 - 1.0 * mid + my * 0.35 - 0.2 * n, 0.6, sdt);
+    const cd = this.camD.step(11 - 1.2 * mid + rush * 1.5, 0.8, sdt);
+    const lx = this.lookX.step(RV_X - bv * 0.9 + mx * 0.6, 0.6, sdt);
+    const cam = this.camera;
+    cam.position.set(cx, cy + Math.sin(this.time * 23) * 0.004 * vib, cd);
+    cam.lookAt(lx, 1.55 - 0.35 * mid, -4.5 - rush * 2);
+    cam.rotateZ(-this.roll * 0.1);
+    cam.fov = 52 + vib * 6 + rush * 14;
+    cam.updateProjectionMatrix();
+  }
+
   private city(obj: THREE.Object3D): void {
     this.cityObjs.push({ obj, y0: obj.position.y });
   }
 
-  /** decode the real Wadi Rum height map, find the valley, build the terrain (async; the city just fades until it is ready) */
+  /** decode the real desert height map, find the valley, build the terrain (async; the city just fades until it is ready) */
   private async loadTerrain(step: number): Promise<void> {
     const blob = await (await fetch(demUrl)).blob();
     const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -602,7 +940,7 @@ export class Ride {
     const m = new THREE.ShaderMaterial({
       fog: true,
       side: THREE.DoubleSide,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uBend: this.bendU, uRise: this.riseU, uDrop: this.dropU }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uBend: this.bendU, uRise: this.riseU, uDrop: this.dropU, uNight: this.nightU, uRv: this.rvU }]),
       vertexShader: `varying vec3 vW; varying vec3 vN; varying vec3 vL;
         uniform float uBend; uniform float uRise; uniform float uDrop;
         #include <fog_pars_vertex>
@@ -618,6 +956,7 @@ export class Ride {
           #include <fog_vertex>
         }`,
       fragmentShader: `varying vec3 vW; varying vec3 vN; varying vec3 vL;
+        uniform float uNight; uniform vec3 uRv;
         #include <fog_pars_fragment>
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -675,10 +1014,20 @@ export class Ride {
           lit += sunC * 0.28 * flat_;
           float rim = pow(1.0 - max(dot(n, V), 0.0), 3.5) * smoothstep(-0.5, 0.3, ndl + 0.25 * n.y);
           vec3 col = alb * lit + vec3(1.2, 0.45, 0.2) * rim * 0.45;
+          // night: cold moonlit rock, headlights of the RV sweeping the sand and the walls ahead of it
+          vec3 moon = alb * (vec3(0.045, 0.07, 0.15) * (0.45 + 0.55 * n.y) + vec3(0.05, 0.07, 0.15) * max(dot(n, normalize(vec3(-0.4, 0.8, -0.5))), 0.0) * 0.8);
+          float ah = uRv.z - vW.z;
+          float lat = vW.x - uRv.x;
+          float cone = step(0.0, ah) * exp(-ah / 26.0) * exp(-lat * lat / (2.0 * pow(1.7 + ah * 0.22, 2.0)));
+          float lamp = cone * (0.35 + 0.65 * max(dot(n, vec3(0.0, 0.35, 1.0)), 0.0)) * smoothstep(-0.5, 2.5, 40.0 - length(vW - uRv));
+          moon += alb * vec3(1.9, 1.35, 0.75) * lamp;
+          col = mix(col, moon, uNight);
           gl_FragColor = vec4(col, 1.0);
           #include <fog_fragment>
         }`,
     });
+    // merge() copies plain values: bind the shared uniform objects so scroll-driven values reach this shader
+    Object.assign(m.uniforms, { uBend: this.bendU, uRise: this.riseU, uDrop: this.dropU, uNight: this.nightU, uRv: this.rvU });
     this.bendPatched.add(m);
     return m;
   }
@@ -880,9 +1229,10 @@ export class Ride {
 
   /** neon signs on the facades (called once fonts are ready so Arabic renders properly) */
   addSigns(): void {
+    if (!TOWN) return;
     const words: [string, string][] = [
-      ['عين', '#ff3d1f'], ['AYN', '#ff3d1f'], ['عمّان', '#3aa8ff'], ['OPEN', '#ffb02e'], ['قهوة', '#ff5fa2'],
-      ['شاورما', '#ffb02e'], ['HOTEL', '#7cf2c8'], ['صيدلية', '#55ff88'], ['كنافة', '#ff5fa2'], ['RAINBOW ST', '#3aa8ff'],
+      ['MOTEL', '#ff5a2a'], ['MESA', '#f2c230'], ['VACANCY', '#ff3d6e'], ['OPEN', '#f2c230'], ['DINER', '#ff5fa2'],
+      ['ICE', '#7cd8ff'], ['GAS 24H', '#7cf2c8'], ['PHARMACY', '#55ff88'], ['COFFEE', '#ff8a32'], ['NO VACANCY', '#ff3d1f'],
     ];
     words.forEach(([w, col], i) => {
       const c = document.createElement('canvas');
@@ -916,13 +1266,14 @@ export class Ride {
     this.patchBend();
   }
 
-  /** green overhead highway signs, Arabic over English like Jordan's roads */
+  /** green overhead highway signs on the desert road: destination, a second line, distance */
   addGantries(): void {
+    if (!TOWN) return;
     const signs: [string, string, string][] = [
-      ['عمّان', 'AMMAN', '↑ 12 km'],
-      ['البحر الميت', 'DEAD SEA', '↗ 48 km'],
-      ['العقبة', 'AQABA', '↑ 330 km'],
-      ['وادي رم', 'WADI RUM', '↑ 290 km'],
+      ['SALT FLATS', 'EXIT 41', '↑ 12 mi'],
+      ['MESA WORKSHOP', 'BAY 7 · CALICHE RD', '↗ 3 mi'],
+      ['DRY LAKE', 'ROUTE 7 NORTH', '↑ 48 mi'],
+      ['HIGH DESERT', 'NO SERVICES 90 MI', '↑ 90 mi'],
     ];
     const postM = new THREE.MeshStandardMaterial({ color: '#2a2d31', metalness: 0.8, roughness: 0.4 });
     signs.forEach(([ar, en, dist], i) => {
@@ -981,6 +1332,7 @@ export class Ride {
   setSize(w: number, h: number): void {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.dustTMat) this.dustTMat.uniforms.uPx.value = (h * Math.min(window.devicePixelRatio || 1, 2) * 0.5) / Math.tan((52 * Math.PI) / 360);
   }
 
   /** city sinks, terrain rises, ground turns to sand; fully reversible */
@@ -991,8 +1343,8 @@ export class Ride {
       c.obj.position.y = c.y0 - sink;
       c.obj.visible = !hide;
     }
-    this.groundMat.color.lerpColors(this.groundCity, this.groundSand, sstep(0.1, 0.5, d));
-    this.groundMesh.visible = d < 0.6;
+    this.groundMat.color.lerpColors(this.groundCity, this.groundSand, sstep(0.1, 0.5, d)).multiplyScalar(1 - 0.7 * this.night);
+    this.groundMesh.visible = !this.terrain; // the flat sand stands in until the real terrain is built
 
     const t = this.terrain;
     if (!t) return;
@@ -1053,10 +1405,19 @@ export class Ride {
     const d = clamp(this.desert, 0, 1);
     const k = 1 - Math.exp(-2.5 * dt);
     const fog = this.scene.fog as THREE.FogExp2;
-    this.tgtFog.copy(this.moodFog).lerp(this.desertFog, d);
+    const nt = clamp(this.night, 0, 1);
+    this.nightU.value = nt;
+    this.hemi.intensity = 0.7 * (1 - nt) + 0.22 * nt;
+    this.hemi.color.set('#ff7a50').lerp(this.nightCol, nt);
+    this.hemi.groundColor.set('#120818').lerp(this.nightGround, nt);
+    this.sunL.intensity = 1.2 * (1 - nt);
+    this.moonL.intensity = 1.1 * nt;
+    this.fillL.intensity = 0.9 - 0.35 * nt;
+    this.scene.environmentIntensity = 1 - 0.82 * nt;
+    this.tgtFog.copy(this.moodFog).lerp(this.desertFog, d).lerp(this.nightFog, nt * 0.88);
     this.fogC.lerp(this.tgtFog, d > 0 ? Math.max(k, 0.5) : k);
     fog.color.copy(this.fogC);
-    const tgtDen = this.mood.density + (DESERT_DENSITY - this.mood.density) * d;
+    const tgtDen = (this.mood.density + (DESERT_DENSITY - this.mood.density) * d) * (1 + 0.5 * nt);
     fog.density += (tgtDen - fog.density) * (d > 0 ? Math.max(k, 0.5) : k);
     const st = this.sky.uniforms.uTint.value as THREE.Vector3;
     this.tgtSky.set(this.mood.sky[0], this.mood.sky[1], this.mood.sky[2]).lerp(DESERT_SKY, d);
@@ -1078,24 +1439,20 @@ export class Ride {
       P.needsUpdate = true;
     }
 
-    this.sea.uniforms.uTime.value = this.time;
-    (this.sea.uniforms.uTint.value as THREE.Vector3).copy(st);
-    this.bike.position.set(this.camera.position.x, 1.25 + Math.sin(this.time * 31) * 0.003 * Math.min(speed / 40, 1), 0);
-    this.bike.rotation.set(0, 0, lean * 2.2 + this.roll);
-    this.dashT -= dt;
-    if (this.dashT <= 0) {
-      this.dashT = 0.12;
-      this.drawDash(speed);
+    if (this.sea) {
+      this.sea.uniforms.uTime.value = this.time;
+      (this.sea.uniforms.uTint.value as THREE.Vector3).copy(st);
     }
-
-    // head look + subtle road vibration
-    const cam = this.camera;
-    const vib = Math.min(speed / 40, 1);
-    const rush = Math.max(0, (speed - 60) / 50);
-    cam.position.y = 1.25 + Math.sin(this.time * 31) * 0.004 * vib;
-    // a slight look out across the bay
-    cam.rotation.set(my * 0.12 + Math.sin(this.time * 23) * 0.0015 * vib, -mx * 0.22 - 0.16 - yawBend, lean + this.roll, 'YXZ');
-    cam.fov = 58 + vib * 10 + rush * 14;
-    cam.updateProjectionMatrix();
+    if (BIKE) {
+      this.bike.position.set(this.camera.position.x, 1.25 + Math.sin(this.time * 31) * 0.003 * Math.min(speed / 40, 1), 0);
+      this.bike.rotation.set(0, 0, lean * 2.2 + this.roll);
+      this.dashT -= dt;
+      if (this.dashT <= 0) {
+        this.dashT = 0.12;
+        this.drawDash(speed);
+      }
+    }
+    void yawBend;
+    this.updateRV(dt, speed, mx, my, bv);
   }
 }

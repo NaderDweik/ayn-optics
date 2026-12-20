@@ -1,16 +1,16 @@
-// Amman, right now: real sun + weather in Amman -> lens of the day.
+// High desert, right now: real sun + weather in the Mojave -> lens of the day.
 import { getLang, onLang } from './i18n';
 
-const LAT = 31.9539;
-const LON = 35.9106;
-const TZ = 'Asia/Amman';
+const LAT = 35.0;
+const LON = -116.0;
+const TZ = 'America/Los_Angeles';
 
 export type Tint = 'ember' | 'ice' | 'smoke' | 'amber' | 'clear';
 
 export interface Sun {
   altitude: number;
   azimuth: number;
-  sunrise: string; // HH:MM Amman time
+  sunrise: string; // HH:MM local time
   sunset: string;
 }
 
@@ -62,7 +62,7 @@ export function sunNow(date: Date = new Date()): Sun {
   );
   const azimuth = (((az / rad + 180) % 360) + 360) % 360; // from north, clockwise
 
-  // sunrise / sunset (-0.833 deg), using the declination at local noon of this Amman day
+  // sunrise / sunset (-0.833 deg), using the declination at local noon of this local day
   const dayStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
   const { decl: dn, eot: en } = solarCoords(new Date(dayStart + (720 - 4 * LON) * 60000));
   const c = (Math.cos(90.833 * rad) - Math.sin(lat) * Math.sin(dn * rad)) / (Math.cos(lat) * Math.cos(dn * rad));
@@ -97,7 +97,7 @@ export interface LensData {
   visibility: number | null;
 }
 
-export interface AmmanState {
+export interface DesertState {
   sunAlt: number;
   sunAz: number;
   isNight: boolean;
@@ -109,10 +109,10 @@ export interface AmmanState {
 }
 
 const W_URL =
-  'https://api.open-meteo.com/v1/forecast?latitude=31.95&longitude=35.91&current=temperature_2m,weather_code,cloud_cover,uv_index,is_day,visibility&timezone=Asia%2FAmman';
+  'https://api.open-meteo.com/v1/forecast?latitude=35.0&longitude=-116.0&current=temperature_2m,weather_code,cloud_cover,uv_index,is_day,visibility&timezone=America%2FLos_Angeles';
 const A_URL =
-  'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=31.95&longitude=35.91&current=dust,uv_index&timezone=Asia%2FAmman';
-const CACHE_KEY = 'ayn-amman-v1';
+  'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=35.0&longitude=-116.0&current=dust,uv_index&timezone=America%2FLos_Angeles';
+const CACHE_KEY = 'mesa-desert-v1';
 const CACHE_MS = 20 * 60 * 1000;
 
 async function getJSON(url: string): Promise<any> {
@@ -171,34 +171,34 @@ export function pickLens(d: LensData): { tint: Tint; reasonKey: ReasonKey } {
 }
 
 const NAMES: Record<Tint, { en: string; ar: string }> = {
-  ember: { en: 'Ember', ar: 'الجمرية' },
-  ice: { en: 'Ice', ar: 'الجليدية' },
-  smoke: { en: 'Smoke', ar: 'الدخانية' },
-  amber: { en: 'Amber', ar: 'الكهرمانية' },
-  clear: { en: 'Clear', ar: 'الشفافة' },
+  ember: { en: 'Flare', ar: 'الوهجية' },
+  ice: { en: 'Cold-flame', ar: 'اللهب البارد' },
+  smoke: { en: 'Graphite', ar: 'الغرافيت' },
+  amber: { en: 'Dusk', ar: 'الغسقية' },
+  clear: { en: 'Lab clear', ar: 'المخبرية الشفافة' },
 };
 
 const DOT: Record<Tint, string> = {
-  ember: '#ff4a1c', ice: '#3aa8ff', smoke: '#3d4a3b', amber: '#ffb02e', clear: '#bcd7f5',
+  ember: '#e8602a', ice: '#3aa8ff', smoke: '#3d4a3b', amber: '#ffb02e', clear: '#bcd7f5',
 };
 
 const REASONS: Record<ReasonKey, { en: (uv: string) => string; ar: (uv: string) => string }> = {
-  night: { en: () => 'The city is dark. Clear for screens and night.', ar: () => 'المدينة في الليل. العدسة الشفافة للشاشات والسهر.' },
-  dust: { en: () => 'Dust over the city. Amber lifts the contrast.', ar: () => 'غبار فوق المدينة. الكهرمانية ترفع التباين.' },
-  haze: { en: () => 'Haze on the horizon. Amber cuts through it.', ar: () => 'ضباب على الأفق. الكهرمانية تشقّه.' },
-  uvHigh: { en: (uv) => `UV ${uv} and a hard white sun. Ember.`, ar: (uv) => `مؤشر الأشعة ${uv} وشمس بيضاء قاسية. الجمرية.` },
-  sunLow: { en: () => 'Low sun, long glare. Amber holds the light.', ar: () => 'شمس منخفضة ووهج طويل. الكهرمانية تروّض الضوء.' },
-  overcast: { en: () => 'Grey sky, soft light. Smoke keeps true colour.', ar: () => 'سماء رمادية وضوء ناعم. الدخانية تحفظ الألوان.' },
-  calm: { en: () => 'An easy day. Smoke, true colour.', ar: () => 'يوم هادئ. الدخانية، ألوان كما هي.' },
+  night: { en: () => 'Dark out. Lab clear for screens and night roads.', ar: () => 'الدنيا ليل. العدسة المخبرية الشفافة للشاشات وطرق الليل.' },
+  dust: { en: () => 'Dust in the air. Dusk lifts the contrast.', ar: () => 'غبار في الجو. الغسقية ترفع التباين.' },
+  haze: { en: () => 'Heat haze on the horizon. Dusk cuts through it.', ar: () => 'ضباب حرارة على الأفق. الغسقية تشقّه.' },
+  uvHigh: { en: (uv) => `UV ${uv}, white sun straight overhead. Flare.`, ar: (uv) => `مؤشر الأشعة ${uv} وشمس بيضاء فوق الرأس. الوهجية.` },
+  sunLow: { en: () => 'Low sun, long glare. Dusk holds the light.', ar: () => 'شمس منخفضة ووهج طويل. الغسقية تمسك الضوء.' },
+  overcast: { en: () => 'Cloud cover, flat light. Graphite keeps true colour.', ar: () => 'غيوم وضوء مسطّح. الغرافيت يحفظ الألوان.' },
+  calm: { en: () => 'Clear and steady. Graphite, true colour.', ar: () => 'صفاء وثبات. الغرافيت، ألوان كما هي.' },
 };
 
 // ---------- state ----------
 
 let weather: Weather | null = null;
 let ready = false;
-let state: AmmanState | null = null;
+let state: DesertState | null = null;
 
-function compute(date = new Date()): AmmanState & { reasonKey: ReasonKey } {
+function compute(date = new Date()): DesertState & { reasonKey: ReasonKey } {
   const s = sunNow(date);
   // our own solar position is exact to the minute; the forecast's is_day flag lags by up to a 15-min slot at dawn and dusk
   const isNight = s.altitude < -0.833;
@@ -218,11 +218,11 @@ function compute(date = new Date()): AmmanState & { reasonKey: ReasonKey } {
   };
 }
 
-export function ammanState(): AmmanState | null {
+export function desertState(): DesertState | null {
   return ready ? state : null;
 }
 
-function publish(): AmmanState & { reasonKey: ReasonKey } {
+function publish(): DesertState & { reasonKey: ReasonKey } {
   const full = compute();
   const { reasonKey: _r, ...plain } = full;
   state = plain;
@@ -232,36 +232,36 @@ function publish(): AmmanState & { reasonKey: ReasonKey } {
 // ---------- UI ----------
 
 const CSS = `
-.amman-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5em .9em;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute,#9a948d);opacity:0;transition:opacity .4s ease}
-.amman-line[data-ready="1"]{opacity:1}
-.amman-line[hidden]{display:none}
-.amman-line .amman-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-inline-end:.7em;vertical-align:middle;background:var(--d,#9a948d)}
-.amman-line b{font-weight:400;color:var(--ink,#f3efe9)}
-.amman-line button{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--ink,#f3efe9);text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1px}
-.amman-line button:hover,.amman-line button:focus-visible{color:var(--red,#ff3d1f)}
-.amman-line[dir="rtl"]{letter-spacing:0;text-transform:none}
+.desert-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5em .9em;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute,#9a948d);opacity:0;transition:opacity .4s ease}
+.desert-line[data-ready="1"]{opacity:1}
+.desert-line[hidden]{display:none}
+.desert-line .desert-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-inline-end:.7em;vertical-align:middle;background:var(--d,#9a948d)}
+.desert-line b{font-weight:400;color:var(--ink,#efe6d2)}
+.desert-line button{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--ink,#efe6d2);text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1px}
+.desert-line button:hover,.desert-line button:focus-visible{color:var(--red,#f2c230)}
+.desert-line[dir="rtl"]{letter-spacing:0;text-transform:none}
 `;
 
 const fmtTime = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 
-export function initAmman(host: HTMLElement, onWear: (tint: string) => void): void {
-  if (!document.getElementById('amman-style')) {
+export function initDesert(host: HTMLElement, onWear: (tint: string) => void): void {
+  if (!document.getElementById('desert-style')) {
     const st = document.createElement('style');
-    st.id = 'amman-style';
+    st.id = 'desert-style';
     st.textContent = CSS;
     document.head.appendChild(st);
   }
-  host.classList.add('amman-line');
+  host.classList.add('desert-line');
   host.hidden = true;
 
   const render = () => {
     if (!ready) return;
     const ar = getLang() === 'ar';
     const full = publish();
-    const n = (v: number) => (ar ? v.toLocaleString('ar-JO-u-nu-arab', { useGrouping: false }) : String(v));
+    const n = (v: number) => (ar ? v.toLocaleString('ar-u-nu-arab', { useGrouping: false }) : String(v));
     const [hh, mm] = fmtTime.format(new Date()).split(':').map(Number);
     const clock = ar ? `${n(hh).padStart(2, '٠')}:${n(mm).padStart(2, '٠')}` : `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-    const parts: string[] = [`${ar ? 'عمّان' : 'AMMAN'} ${clock}`];
+    const parts: string[] = [`${ar ? 'الصحراء العليا' : 'HIGH DESERT'} ${clock}`];
     if (full.temp !== null) parts.push(`${n(Math.round(full.temp))}°`);
     if (full.uv !== null && !full.isNight) parts.push(`${ar ? 'UV' : 'UV'} ${n(Math.round(full.uv))}`);
     const lensName = NAMES[full.tint][ar ? 'ar' : 'en'];
@@ -271,7 +271,7 @@ export function initAmman(host: HTMLElement, onWear: (tint: string) => void): vo
     host.title = reason;
     host.innerHTML = '';
     const dot = document.createElement('span');
-    dot.className = 'amman-dot';
+    dot.className = 'desert-dot';
     dot.style.setProperty('--d', DOT[full.tint]);
     const info = document.createElement('span');
     info.appendChild(dot);
@@ -299,6 +299,6 @@ export function initAmman(host: HTMLElement, onWear: (tint: string) => void): vo
       weather = w;
       ready = true;
       render();
-      document.dispatchEvent(new CustomEvent('amman', { detail: state }));
+      document.dispatchEvent(new CustomEvent('desert', { detail: state }));
     });
 }

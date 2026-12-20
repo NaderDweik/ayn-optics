@@ -26,19 +26,19 @@ const EDGES = [0, 0.15, 0.32, 0.58, 0.78, 1.0];
 
 /* ------------------------------------------------------------------ css */
 const CSS = `
-.inside{position:relative;height:400vh;background:#0a0909}
-.inside-sticky{position:sticky;top:0;height:100vh;overflow:hidden;background:#0a0909}
+.inside{position:relative;height:400vh;background:#0c0b09}
+.inside-sticky{position:sticky;top:0;height:100vh;overflow:hidden;background:#0c0b09}
 .inside-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .inside-sticky::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(to top,rgba(10,9,9,.78) 0%,rgba(10,9,9,.35) 24%,transparent 46%)}
+  background:linear-gradient(to top,rgba(12,11,9,.78) 0%,rgba(12,11,9,.35) 24%,transparent 46%)}
 .inside-cap{position:absolute;z-index:2;inset-inline-start:clamp(20px,5vw,72px);inset-inline-end:clamp(20px,5vw,72px);
   bottom:clamp(36px,9vh,96px);display:grid;max-width:34rem;pointer-events:none;text-align:start}
 .inside-beat{grid-area:1/1;opacity:0;will-change:opacity,transform}
-.inside-eb{display:block;font:500 11px/1 var(--body,sans-serif);letter-spacing:.24em;color:var(--red,#ff3d1f);margin-bottom:1.1rem}
+.inside-eb{display:block;font:500 11px/1 var(--body,sans-serif);letter-spacing:.24em;color:var(--red,#f2c230);margin-bottom:1.1rem}
 :lang(ar) .inside-eb{letter-spacing:0;font-size:13px}
-.inside-beat h3{margin:0 0 .7rem;font:500 clamp(1.5rem,3.1vw,2.6rem)/1.12 var(--disp,sans-serif);color:var(--ink,#f3efe9);letter-spacing:-.01em}
+.inside-beat h3{margin:0 0 .7rem;font:500 clamp(1.5rem,3.1vw,2.6rem)/1.12 var(--disp,sans-serif);color:var(--ink,#efe6d2);letter-spacing:-.01em}
 .inside-beat p{margin:0;font:400 clamp(.95rem,1.25vw,1.1rem)/1.55 var(--body,sans-serif);color:var(--mute,#9a948d);max-width:30rem}
-.inside-line{position:absolute;z-index:2;inset-inline-start:0;bottom:0;height:2px;width:100%;background:var(--red,#ff3d1f);
+.inside-line{position:absolute;z-index:2;inset-inline-start:0;bottom:0;height:2px;width:100%;background:var(--red,#f2c230);
   transform:scaleX(0);transform-origin:0 50%;opacity:.85;pointer-events:none}
 html[dir=rtl] .inside-line{transform-origin:100% 50%}
 `;
@@ -291,7 +291,7 @@ export function initLensDive(host: HTMLElement): void {
   const dprCap = Math.min(window.devicePixelRatio || 1, 1.75);
   renderer.setPixelRatio(dprCap);
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
-  renderer.setClearColor(0x0a0909, 1);
+  renderer.setClearColor(0x0c0b09, 1);
   host.appendChild(canvas);
 
   const scene = new THREE.Scene();

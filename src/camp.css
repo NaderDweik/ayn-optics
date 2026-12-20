@@ -1,0 +1,10 @@
+.camp { position: relative; height: 250vh; background: #0c0b09; color: #efe6d2; }
+.camp-stick { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.camp-stick canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.camp-copy { position: absolute; inset-inline-start: var(--pad, clamp(18px, 4vw, 56px)); bottom: clamp(28px, 8vh, 84px); max-width: min(34rem, 86vw); pointer-events: none; text-align: start; text-shadow: 0 2px 24px rgba(12, 11, 9, 0.8); }
+.camp-eyebrow { font-family: var(--disp, 'Space Grotesk', system-ui, sans-serif); font-size: 0.75rem; letter-spacing: 0.24em; text-transform: uppercase; color: var(--accent, #f2c230); margin: 0 0 1rem; }
+[dir='rtl'] .camp-eyebrow { letter-spacing: 0; }
+.camp-title { font-family: var(--disp, 'Space Grotesk', system-ui, sans-serif); font-weight: 500; font-size: clamp(2rem, 5.4vw, 4.4rem); line-height: 1.02; letter-spacing: -0.02em; margin: 0 0 1.1rem; color: #efe6d2; }
+[dir='rtl'] .camp-title { letter-spacing: 0; line-height: 1.2; }
+.camp-line { font-family: var(--body, 'Inter', system-ui, sans-serif); font-size: clamp(0.9rem, 1.2vw, 1.05rem); line-height: 1.55; margin: 0; color: rgba(239, 230, 210, 0.72); max-width: 30rem; }
+@media (prefers-reduced-motion: reduce) { .camp { height: 100vh; } }

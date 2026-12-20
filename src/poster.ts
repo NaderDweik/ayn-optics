@@ -1,7 +1,7 @@
 // Editorial share poster: try-on snapshot + brand sun disc + grain + black type band. 1080×1350 JPEG.
 const W = 1080;
 const H = 1350;
-const RED = '#ff3d1f';
+const RED = '#f2c230';
 
 export interface PosterInfo {
   model: string;
@@ -33,7 +33,7 @@ export async function makePoster(photo: HTMLCanvasElement | ImageBitmap, info: P
     if (!ar && 'letterSpacing' in g) (g as unknown as { letterSpacing: string }).letterSpacing = v;
   };
 
-  g.fillStyle = '#0a0909';
+  g.fillStyle = '#0c0b09';
   g.fillRect(0, 0, W, H);
 
   // hero frame
@@ -48,9 +48,9 @@ export async function makePoster(photo: HTMLCanvasElement | ImageBitmap, info: P
   const sx = W - 230;
   const sy = hy + 250;
   const sun = g.createRadialGradient(sx, sy, 0, sx, sy, 470);
-  sun.addColorStop(0, 'rgba(255,61,31,.95)');
-  sun.addColorStop(0.62, 'rgba(255,61,31,.78)');
-  sun.addColorStop(1, 'rgba(255,61,31,0)');
+  sun.addColorStop(0, 'rgba(242,194,48,.95)');
+  sun.addColorStop(0.62, 'rgba(242,194,48,.78)');
+  sun.addColorStop(1, 'rgba(242,194,48,0)');
   g.fillStyle = sun;
   g.fillRect(0, 0, 0, 0); // the photo carries its own sun; nothing peeks outside it
 
@@ -64,26 +64,26 @@ export async function makePoster(photo: HTMLCanvasElement | ImageBitmap, info: P
   g.clip();
   g.drawImage(photo, hx + (hw - pw * sc) / 2, hy + (hh - ph * sc) / 2, pw * sc, ph * sc);
   const fade = g.createLinearGradient(0, hy + hh - 220, 0, hy + hh);
-  fade.addColorStop(0, 'rgba(10,9,9,0)');
-  fade.addColorStop(1, 'rgba(10,9,9,1)');
+  fade.addColorStop(0, 'rgba(12,11,9,0)');
+  fade.addColorStop(1, 'rgba(12,11,9,1)');
   g.fillStyle = fade;
   g.fillRect(hx, hy, hw, hh);
   g.restore();
 
   // black lower band
   const by = hy + hh - 40;
-  g.fillStyle = '#0a0909';
+  g.fillStyle = '#0c0b09';
   g.fillRect(0, hy + hh, W, H - hy - hh);
 
   // wordmark
   g.textBaseline = 'alphabetic';
-  g.fillStyle = '#f3efe9';
+  g.fillStyle = '#efe6d2';
   g.direction = 'ltr';
   g.textAlign = ar ? 'right' : 'left';
   g.font = `600 34px "Space Grotesk", sans-serif`;
   if ('letterSpacing' in g) (g as unknown as { letterSpacing: string }).letterSpacing = '14px';
   // letter-spacing adds a trailing gap: nudge the right-aligned wordmark back by it
-  g.fillText('AYN', ar ? W - M + 14 : M, by + 62);
+  g.fillText('MESA', ar ? W - M + 14 : M, by + 62);
   if ('letterSpacing' in g) (g as unknown as { letterSpacing: string }).letterSpacing = '0px';
 
   // red tick
@@ -95,7 +95,7 @@ export async function makePoster(photo: HTMLCanvasElement | ImageBitmap, info: P
   g.textAlign = ar ? 'right' : 'left';
   const tx0 = ar ? W - M : M;
   let size = 104;
-  g.fillStyle = '#f3efe9';
+  g.fillStyle = '#efe6d2';
   do {
     g.font = `600 ${size}px ${disp}`;
     size -= 4;
@@ -118,7 +118,7 @@ export async function makePoster(photo: HTMLCanvasElement | ImageBitmap, info: P
   ls('3px');
   g.direction = 'ltr';
   g.textAlign = 'center';
-  g.fillText(ar ? 'عمّان · عين' : 'Amman · ayn', W / 2, H - 34);
+  g.fillText(ar ? 'ميسا · بصريات الصحراء' : 'MESA · Desert optics', W / 2, H - 34);
   ls('0px');
 
   // film grain over everything (small tile, scaled up, soft-light)

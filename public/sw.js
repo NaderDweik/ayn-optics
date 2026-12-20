@@ -1,6 +1,6 @@
 // Offline after the first visit: pages network-first, built assets cache-first. Other origins are left alone.
 // one cache per deploy (the page registers sw.js?v=<build>), older ones are removed on activate
-const CACHE = 'ayn-' + (new URL(self.location.href).searchParams.get('v') || 'dev');
+const CACHE = 'mesa-' + (new URL(self.location.href).searchParams.get('v') || 'dev');
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon-192.png'])));

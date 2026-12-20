@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>AYN · Eyewear from Amman</title>
-    <meta name="description" content="AYN makes titanium and acetate sunglasses in Amman. Ride through the lens, configure your frame in 3D, engrave it, and order." />
-    <meta name="theme-color" content="#0a0909" />
+    <title>MESA · Desert optics</title>
+    <meta name="description" content="MESA cuts titanium and acetate sunglasses in a workshop at the edge of the desert. Six frames in 3D, a night run through the desert, a solvent test on the bench. Pick one, order it." />
+    <meta name="theme-color" content="#0c0b09" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icon-192.png" />
-    <meta property="og:title" content="AYN · Eyewear from Amman" />
-    <meta property="og:description" content="Ride through the lens, take the frame apart, engrave it and try it on with your camera. A 3D sunglasses shop." />
+    <meta property="og:title" content="MESA · Desert optics" />
+    <meta property="og:description" content="Six frames in 3D, a night run, a solvent test, a camp after hours. A 3D sunglasses shop." />
     <meta property="og:image" content="https://naderdweik.github.io/ayn-optics/og.jpg" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0909'/%3E%3Ccircle cx='21' cy='34' r='10' fill='none' stroke='%23ff3d1f' stroke-width='5'/%3E%3Ccircle cx='43' cy='34' r='10' fill='none' stroke='%23ff3d1f' stroke-width='5'/%3E%3Cpath d='M31 32q1-3 2 0' stroke='%23ff3d1f' stroke-width='4' fill='none'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0b09'/%3E%3Ccircle cx='21' cy='34' r='10' fill='none' stroke='%23f2c230' stroke-width='5'/%3E%3Ccircle cx='43' cy='34' r='10' fill='none' stroke='%23f2c230' stroke-width='5'/%3E%3Cpath d='M31 32q1-3 2 0' stroke='%23f2c230' stroke-width='4' fill='none'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Alexandria:wght@500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -23,20 +23,28 @@
     <div id="dive" aria-hidden="true"></div>
 
     <div id="loader">
-      <div class="loader-mark"><span></span><span></span></div>
-      <div class="loader-word">AYN</div>
+      <svg class="flask" viewBox="0 0 120 150" aria-hidden="true">
+        <defs><clipPath id="flaskIn"><path d="M48 14V56L16 124Q10 138 26 138H94Q110 138 104 124L72 56V14Z" /></clipPath></defs>
+        <g clip-path="url(#flaskIn)">
+          <rect class="flask-liq" x="0" y="0" width="120" height="150" />
+          <rect class="flask-men" x="0" y="0" width="120" height="3" />
+        </g>
+        <path class="flask-line" d="M48 14V56L16 124Q10 138 26 138H94Q110 138 104 124L72 56V14M42 14H78" />
+        <path class="flask-tick" d="M22 100H34M28 112H34M34 124H44" />
+      </svg>
+      <div class="loader-word">MESA</div>
+      <div class="loader-pct"><span data-i18n="loading">Curing the glass</span> <b id="loaderN">0</b><em>%</em></div>
       <div class="loader-bar"><i></i></div>
-      <div class="loader-pct" data-i18n="loading">Grinding lenses</div>
     </div>
 
     <header class="nav">
-      <a href="#hero" class="logo" aria-label="AYN home"><svg viewBox="0 0 76 24" aria-hidden="true"><path d="M1 23 10 1.5 19 23M27 1.5l9 11 9-11M36 12.5V23M55 23V1.5L72 23V1.5"/></svg></a>
+      <a href="#hero" class="logo" aria-label="MESA home"><svg viewBox="0 0 76 24" aria-hidden="true"><path d="M1 23V1.5L9 14 17 1.5V23M35 1.5H23V23H35M23 12.5H33M53 1.5H41V12.5H53V23H41M59 23 67 1.5 75 23M62 16H72"/></svg></a>
       <nav>
-        <a href="#ride" data-i18n="nav.ride">Ride</a>
-        <a href="#craft" data-i18n="nav.craft">Craft</a>
-        <a href="#configure" data-i18n="nav.make">Make yours</a>
-        <a href="#shop" data-i18n="nav.shop">Shop</a>
-        <a href="#visit" data-i18n="nav.visit">Eye test</a>
+        <a href="#specimens" data-i18n="nav.spec">Specimens</a>
+        <a href="#ride" data-i18n="nav.ride">Night run</a>
+        <a href="#lab" data-i18n="nav.lab">Lab</a>
+        <a href="#camp" data-i18n="nav.camp">After hours</a>
+        <a href="#visit" data-i18n="nav.visit">Workshop</a>
       </nav>
       <div class="nav-r">
         <button id="sound" class="pill ghost snd" type="button" aria-pressed="false" aria-label="Sound"><i></i><i></i><i></i><i></i></button>
@@ -46,25 +54,27 @@
     </header>
 
     <aside class="chapters" aria-label="Chapters">
-      <a href="#hero" data-c="hero"><span>01</span><b data-i18n="ch.1">Your turn</b></a>
-      <a href="#ride" data-c="ride"><span>02</span><b data-i18n="nav.ride">Ride</b></a>
-      <a href="#craft" data-c="craft"><span>03</span><b data-i18n="nav.craft">Craft</b></a>
-      <a href="#configure" data-c="conf"><span>04</span><b data-i18n="nav.make">Make yours</b></a>
-      <a href="#shop" data-c="shop"><span>05</span><b data-i18n="nav.shop">Shop</b></a>
-      <a href="#visit" data-c="visit"><span>06</span><b data-i18n="nav.visit">Eye test</b></a>
+      <a href="#hero" data-c="hero"><span>01</span><b data-i18n="ch.1">Subject</b></a>
+      <a href="#specimens" data-c="specimens"><span>02</span><b data-i18n="nav.spec">Specimens</b></a>
+      <a href="#ride" data-c="ride"><span>03</span><b data-i18n="nav.ride">Night run</b></a>
+      <a href="#lab" data-c="lab"><span>04</span><b data-i18n="nav.lab">Lab</b></a>
+      <a href="#camp" data-c="camp"><span>05</span><b data-i18n="nav.camp">After hours</b></a>
+      <a href="#visit" data-c="visit"><span>06</span><b data-i18n="nav.visit">Workshop</b></a>
     </aside>
     <main>
       <!-- HERO -->
       <section id="hero" class="hero">
         <div class="hero-copy">
-          <p class="eyebrow" id="heroEyebrow" data-i18n="hero.eyebrow">Amman · Titanium · Since 2019</p>
-          <div class="hero-amman" id="amman"></div>
-          <h1 class="mega" data-i18n-html="hero.title">Your<br />turn.</h1>
-          <p class="lead" data-i18n="hero.lead">Sunglasses cut from β-titanium and Italian acetate, finished by hand on Rainbow Street.</p>
+          <p class="eyebrow" id="heroEyebrow" data-i18n="hero.eyebrow">Desert optics · Titanium · Ground by hand</p>
+          <div class="hero-desert" id="desert"></div>
+          <h1 class="mega" data-i18n-html="hero.title">Hide<br />the eyes.</h1>
+          <p class="lead" data-i18n="hero.lead">Sunglasses cut from β-titanium and lab-grade glass, ground and finished by hand in a workshop at the edge of the desert.</p>
           <div class="hero-cta">
-            <a href="#configure" class="btn red" data-i18n="hero.cta">Make yours</a>
+            <a href="#specimens" class="btn red" data-i18n="hero.cta">See the specimens</a>
+            <!-- OLD (switched off): live try-on button
             <button type="button" class="btn line js-try"><span class="cam"></span><span data-i18n="to.btn">Try on, live</span></button>
-            <a href="#ride" class="btn line"><span class="mouse"></span><span data-i18n="hero.scroll">Scroll to ride</span></a>
+            -->
+            <a href="#ride" class="btn line"><span class="mouse"></span><span data-i18n="hero.scroll">Scroll to drive</span></a>
           </div>
           <div class="hero-live">
             <button type="button" class="hero-mirror" id="mirrorBtn" aria-pressed="false"><span class="eye"></span><span data-i18n="mirror.btn">Look at him. He copies you.</span></button>
@@ -72,19 +82,21 @@
         </div>
         <div class="hero-now">
           <span class="dot-live"></span>
-          <div><b id="heroName">Sahra</b> <span id="heroKind" class="muted">Titanium aviator</span></div>
-          <b id="heroPrice" class="price">JOD 240</b>
+          <div><b id="heroName">Mirage</b> <span id="heroKind" class="muted">Flat-top acetate</span></div>
+          <b id="heroPrice" class="price">$190</b>
         </div>
         <div class="rail" id="rail" role="listbox" aria-label="Models"></div>
+        <!-- OLD (switched off): finish dots, they only changed the procedural frames
         <div class="hero-finish" id="heroFinish" aria-label="Frame finish"></div>
+        -->
       </section>
 
       <!-- RIDE -->
       <section id="ride" class="ride">
         <div class="sticky">
           <div class="beat" data-at="0.16" data-to="0.36">
-            <p class="eyebrow" data-i18n="ride.b1e">You're wearing them now</p>
-            <h2 class="big" data-i18n-html="ride.b1">Ride into<br />the dusk.</h2>
+            <p class="eyebrow" data-i18n="ride.b1e">Night run · 01</p>
+            <h2 class="big" data-i18n-html="ride.b1">Leave after dark.</h2>
           </div>
           <div class="beat right" data-at="0.38" data-to="0.56">
             <p class="eyebrow" data-i18n="ride.b2e">Polarised CR-39</p>
@@ -93,7 +105,7 @@
           </div>
           <div class="beat" data-at="0.58" data-to="0.72">
             <p class="eyebrow" data-i18n="ride.b3e">UV400 · Category 3</p>
-            <h2 class="big" data-i18n-html="ride.b3">Built for<br />the Wadi Rum sun.</h2>
+            <h2 class="big" data-i18n-html="ride.b3">Built for<br />the high-desert sun.</h2>
           </div>
           <div class="beat center" data-at="0.74" data-to="0.9">
             <p class="eyebrow" data-i18n="ride.b4e">Try every lens, live</p>
@@ -102,9 +114,9 @@
             <p class="muted" id="rideNote"></p>
             <button type="button" class="btn line js-world"><span class="cam"></span><span data-i18n="lv.btn">See your street through it</span></button>
           </div>
-          <div class="cmp" aria-hidden="true"><span class="cl" data-i18n="cmp.without">Without a lens</span><span class="cr" data-i18n="cmp.with">Through AYN polarised</span></div>
+          <div class="cmp" aria-hidden="true"><span class="cl" data-i18n="cmp.without">Without a lens</span><span class="cr" data-i18n="cmp.with">Through MESA polarised</span></div>
           <div class="hud">
-            <div class="speedo"><b id="kmh">0</b><span>km/h</span></div>
+            <div class="speedo"><b id="kmh">0</b><span>mph</span></div>
             <div class="hud-hint" data-i18n="ride.hold">Hold click or Shift to boost</div>
             <div class="hud-lens"><i id="hudSw"></i><span id="hudLens">Ember mirror</span></div>
             <div class="hud-bar"><i id="rideBar"></i></div>
@@ -112,33 +124,34 @@
         </div>
       </section>
 
+      <!-- OLD SECTIONS (switched off, kept): #inside, #craft, #look, #configure, #shop
       <section id="inside" class="inside" aria-label="Inside the lens">
         <div class="inside-sticky"></div>
       </section>
 
-      <!-- CRAFT (exploded) -->
+      <!- CRAFT (exploded) --&gt;
       <section id="craft" class="craft">
         <div class="sticky">
           <div class="craft-head">
             <p class="eyebrow" data-i18n="craft.e">Taken apart</p>
-            <h2 class="big" data-i18n-html="craft.t">Every part,<br />on purpose.</h2>
+            <h2 class="big" data-i18n-html="craft.t">Every part,<br />measured.</h2>
           </div>
           <div class="labels" id="labels">
             <div class="lab" data-a="lens"><b data-i18n="lab.lens">Polarised lens</b><span data-i18n="lab.lensS">CR-39, 6-base curve, 9 coating layers</span></div>
             <div class="lab" data-a="bridge"><b data-i18n="lab.bridge">Keyhole bridge</b><span data-i18n="lab.bridgeS">Cut from one bar of β-titanium</span></div>
             <div class="lab" data-a="hinge"><b data-i18n="lab.hinge">5-barrel hinge</b><span data-i18n="lab.hingeS">Tested to 20,000 openings</span></div>
-            <div class="lab" data-a="pads"><b data-i18n="lab.pads">Silicone pads</b><span data-i18n="lab.padsS">Medical grade, no slip in August</span></div>
+            <div class="lab" data-a="pads"><b data-i18n="lab.pads">Silicone pads</b><span data-i18n="lab.padsS">Medical grade. Holds at 45 °C.</span></div>
             <div class="lab" data-a="temple"><b data-i18n="lab.temple">Spring temples</b><span data-i18n="lab.templeS">Flex 12° and come back</span></div>
           </div>
           <div class="stats">
-            <div><b class="count" data-n="18">0</b><span data-i18n="stat.g">grams, Sahra in titanium</span></div>
+            <div><b class="count" data-n="18">0</b><span data-i18n="stat.g">grams, Arroyo in titanium</span></div>
             <div><b class="count" data-n="62">0</b><span data-i18n="stat.steps">hand steps per frame</span></div>
             <div><b class="count" data-n="400">0</b><span data-i18n="stat.uv">UV400 protection</span></div>
           </div>
         </div>
       </section>
 
-      <!-- LOOKBOOK (horizontal) -->
+      <!- LOOKBOOK (horizontal) --&gt;
       <section id="look" class="look">
         <div class="sticky">
           <p class="eyebrow look-e" data-i18n="look.e">The collection</p>
@@ -147,15 +160,15 @@
         </div>
       </section>
 
-      <!-- CONFIGURATOR -->
+      <!- CONFIGURATOR --&gt;
       <section id="configure" class="configure">
         <div class="drag" id="drag" aria-label="Drag to rotate the frame"></div>
         <div class="cfg-hint"><span class="hand"></span><span data-i18n="cfg.drag">Drag to rotate</span> · <button id="foldBtn" type="button" class="link" data-i18n="cfg.fold">Fold</button> · <button id="xBtn" type="button" class="link" data-i18n="cfg.x">X-ray</button></div>
         <aside class="panel" id="panel">
           <p class="eyebrow" data-i18n="cfg.e">Make yours</p>
           <div class="panel-top">
-            <h2 id="cfgName">Sahra</h2>
-            <b id="cfgPrice" class="price">JOD 240</b>
+            <h2 id="cfgName">Arroyo</h2>
+            <b id="cfgPrice" class="price">$240</b>
           </div>
           <p class="muted" id="cfgKind">Titanium aviator</p>
           <div class="group">
@@ -171,7 +184,7 @@
             <div class="swatches" id="cfgTint"></div>
           </div>
           <div class="group">
-            <label for="engrave"><span data-i18n="cfg.engrave">Engraving</span> <span class="muted">+JOD 15</span></label>
+            <label for="engrave"><span data-i18n="cfg.engrave">Engraving</span> <span class="muted">+$15</span></label>
             <input id="engrave" maxlength="12" autocomplete="off" placeholder="N · A" />
             <small class="muted" data-i18n="cfg.engraveS">Laser-cut inside the left temple. Up to 12 letters.</small>
           </div>
@@ -180,13 +193,13 @@
             <button type="button" class="btn line" id="shareBtn"><span data-i18n="cfg.share">Share design</span></button>
           </div>
           <div class="row">
-            <button class="btn red wide" id="addBag" type="button"><span data-i18n="cfg.add">Add to bag</span> · <span id="addPrice">JOD 240</span></button>
+            <button class="btn red wide" id="addBag" type="button"><span data-i18n="cfg.add">Add to bag</span> · <span id="addPrice">$240</span></button>
           </div>
-          <p class="fine" data-i18n="cfg.fine">Free delivery in Jordan over JOD 150 · 30-day returns · 2-year warranty</p>
+          <p class="fine" data-i18n="cfg.fine">Free delivery over $150 · 30-day returns · 2-year warranty</p>
         </aside>
       </section>
 
-      <!-- SHOP -->
+      <!- SHOP --&gt;
       <section id="shop" class="shop">
         <div class="shop-head">
           <h2 class="huge"><span data-i18n="shop.t">Sunglasses</span><sup id="shopN">8</sup></h2>
@@ -201,16 +214,20 @@
         <div class="grid" id="grid"></div>
       </section>
 
+      -->
+
+      <!-- new sections (#specimens, #lab, #camp) are inserted here by their modules, see src/main.ts -->
+
       <!-- VISIT / EYE TEST -->
       <section id="visit" class="visit">
         <div class="visit-copy">
-          <p class="eyebrow" data-i18n="visit.e">The studio</p>
-          <h2 class="big" data-i18n-html="visit.t">Free eye test.<br />Rainbow Street.</h2>
-          <p class="lead" data-i18n="visit.l">20 minutes with our optometrist, then try every frame in titanium and acetate. Prescription lenses made in 48 hours.</p>
+          <p class="eyebrow" data-i18n="visit.e">Visit · Bay 7</p>
+          <h2 class="big" data-i18n="visit.t">The workshop.</h2>
+          <p class="lead" data-i18n="visit.l">Free eye test, by appointment. Twenty minutes with the optometrist, then every frame on the bench. Prescription lenses ground in 48 hours.</p>
           <ul class="facts">
-            <li><b data-i18n="visit.addrT">Address</b><span data-i18n="visit.addr">Rainbow St. 41, Jabal Amman</span></li>
-            <li><b data-i18n="visit.hoursT">Hours</b><span data-i18n="visit.hours">Sat–Thu 11:00–21:00</span></li>
-            <li><b data-i18n="visit.phoneT">Phone</b><span dir="ltr">+962 6 461 0041</span></li>
+            <li><b data-i18n="visit.addrT">Address</b><span data-i18n="visit.addr">Bay 7, 4120 Caliche Road</span></li>
+            <li><b data-i18n="visit.hoursT">Hours</b><span data-i18n="visit.hours">Mon–Sat 09:00–18:00</span></li>
+            <li><b data-i18n="visit.phoneT">Phone</b><span dir="ltr">+1 555 010 4120</span></li>
           </ul>
         </div>
         <form class="book" id="book">
@@ -218,7 +235,7 @@
           <div class="days" id="days"></div>
           <div class="slots" id="slots"></div>
           <input name="name" required autocomplete="name" data-i18n-ph="book.name" placeholder="Your name" />
-          <input name="phone" required inputmode="tel" autocomplete="tel" data-i18n-ph="book.phone" placeholder="Mobile (07…)" pattern="^(\+?962|0)?7[789]\d{7}$" />
+          <input name="phone" required inputmode="tel" autocomplete="tel" data-i18n-ph="book.phone" placeholder="Mobile number" pattern="^\+?[\d\s().-]{7,}$" />
           <button class="btn red wide" type="submit" data-i18n="book.go">Book my eye test</button>
           <p class="book-ok" id="bookOk" hidden></p>
         </form>
@@ -226,10 +243,10 @@
     </main>
 
     <footer class="foot">
-      <div class="foot-big">AYN</div>
+      <div class="foot-big">MESA</div>
       <div class="foot-cols">
-        <p data-i18n="foot.l">Eyewear designed and finished in Amman, Jordan.</p>
-        <p><span data-i18n="foot.made">Made by</span> <a href="https://nibnee.com" target="_blank" rel="noopener">nibnee</a> · <span data-i18n="foot.demo">a demo brand, orders are not real</span> · <span data-i18n="foot.credit">Balad frame: Poly Haven, CC0 · Walter head scan: Roberto Domínguez, CC BY</span></p>
+        <p data-i18n="foot.l">Eyewear designed and finished in the high desert.</p>
+        <p><span data-i18n="foot.made">Made by</span> <a href="https://nibnee.com" target="_blank" rel="noopener">nibnee</a> · <span data-i18n="foot.demo">a demo brand, orders are not real</span> · <span data-i18n="foot.credit">Beaker frame: Poly Haven, CC0 · Walter head scan: Roberto Domínguez, CC BY</span></p>
       </div>
     </footer>
 
@@ -240,17 +257,18 @@
       <div class="bag-items" id="bagItems"></div>
       <div class="bag-foot">
         <div class="ship" id="ship"></div>
-        <div class="tot"><span data-i18n="bag.total">Total</span><b id="bagTotal">JOD 0</b></div>
+        <div class="tot"><span data-i18n="bag.total">Total</span><b id="bagTotal">$0</b></div>
         <form id="checkout" class="checkout">
           <input name="name" required autocomplete="name" data-i18n-ph="book.name" placeholder="Your name" />
-          <input name="phone" required inputmode="tel" data-i18n-ph="book.phone" placeholder="Mobile (07…)" pattern="^(\+?962|0)?7[789]\d{7}$" />
-          <select name="city" aria-label="City">
-            <option value="Amman" data-i18n="city.amman">Amman</option><option value="Irbid" data-i18n="city.irbid">Irbid</option><option value="Zarqa" data-i18n="city.zarqa">Zarqa</option><option value="Aqaba" data-i18n="city.aqaba">Aqaba</option><option value="Salt" data-i18n="city.salt">Salt</option><option value="Madaba" data-i18n="city.madaba">Madaba</option>
+          <input name="phone" required inputmode="tel" data-i18n-ph="book.phone" placeholder="Mobile number" pattern="^\+?[\d\s().-]{7,}$" />
+          <select name="city" aria-label="State">
+            <option value="Arizona" data-i18n="st.az">Arizona</option><option value="Nevada" data-i18n="st.nv">Nevada</option><option value="New Mexico" data-i18n="st.nm">New Mexico</option><option value="Utah" data-i18n="st.ut">Utah</option><option value="California" data-i18n="st.ca">California</option><option value="Texas" data-i18n="st.tx">Texas</option>
           </select>
-          <button class="btn red wide" type="submit" data-i18n="bag.go">Checkout · cash on delivery</button>
+          <button class="btn red wide" type="submit" data-i18n="bag.go">Checkout · pay on delivery</button>
         </form>
       </div>
     </aside>
+    <!-- OLD (switched off): live try-on dialog
     <div class="tryon" id="tryon" hidden role="dialog" aria-modal="true" aria-label="Virtual try-on">
       <div class="to-stage">
         <video playsinline muted></video>
@@ -269,6 +287,7 @@
       </div>
       <p class="to-note" data-i18n="to.note">Your camera stays on your device. Nothing is uploaded.</p>
     </div>
+    -->
     <div class="toast" id="toast" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

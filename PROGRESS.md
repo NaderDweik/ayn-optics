@@ -199,3 +199,29 @@ Verified on screenshots (dev :5173): close-up framing, Sahra -> turns left/down,
 - stage.ts: Walter is the default hero (?hero=portrait for the old portrait, ?hero=3d for the other head).
 - Checked headless (desktop 1440x900 rest + turns; phone 390x844). Not committed.
 - Unused now (not deleted): public/models/walter/walter.glb, shoulders.glb, bust.glb.
+
+## 2026-12-21 — MESA rebrand (desert / lab-noir theme) — PLAN
+Goal: the whole site becomes one original desert lab-noir world. Original names and copy only: no show names, quotes, logos, characters;
+no drug references; no Jordan/Amman. The user's own models (Walter bust, RV, drum, bucket) are the hero props.
+Brand: MESA (wordmark "MESA", descriptor "Desert optics"). Currency USD ($240). Bilingual EN/AR kept (AR: ميسا).
+Palette: bg #0c0b09 asphalt · ink #efe6d2 bleached sand · accent #f2c230 hazard yellow (dark text on it) · rust #c4622d · lab #36b39a (tiny dots only).
+Tone: dry, terse, precise like a lab notebook; heat, glare, night roads, measurements.
+Names (ids unchanged): sahra Arroyo · wadi Caliche · qamar Isotope · petra Gypsum · rum Playa · aqaba Catalyst · jerash Reagent · dana Halide · balad Beaker.
+Modelled frames (hero rail, WALTER_FRAMES): frame-a Mirage · frame-b Sidewinder · frame-c Nightshift (user will add more).
+Tints: ember Flare mirror · ice Cold-flame mirror · smoke Graphite G-15 · amber Dusk amber · clear Lab clear.
+Finishes: titanium Raw titanium · gold Burnt brass · onyx Carbon black · gunmetal Gunmetal · tortoise Mesquite tortoise · crystal Lab glass.
+Place widget: HIGH DESERT clock/weather (Mojave 35.0,-116.0, America/Los_Angeles). Checkout regions: AZ, NV, NM, UT, CA, TX.
+Packages:
+- [x] A props compressed -> public/models/props/{rv 972k, drum 79k, bucket 130k}.glb (webp + meshopt)
+- [ ] B+C (Sonnet) copy/names/currency/place/logo/palette across index.html, i18n.ts, data.ts, amman.ts, bag.ts, main.ts, poster.ts, style.css, README, WALTER_FRAMES names
+- [ ] D (Sonnet) new section "After hours": src/three/camp.ts + src/camp.css, separate lazy canvas: RV, drum, bucket, frame on the drum, night desert
+- [ ] E (Opus) hero sun/backdrop + tint hues in stage.ts to the new palette
+- [ ] F (Opus) wire camp, build, screenshots desktop + phone, final pass
+
+## 2026-12-21 — MESA v2: new flow under the hero (user: "change the whole flow", products = the GLB frames)
+Order: hero (Walter + rail) -> #specimens (the 6 GLB frames: shop) -> #ride "Night run" (RV on the desert road, no city/motorbike)
+-> #lab "Solvent test" (drum: a frame goes in and comes out intact, live readouts) -> #camp "After hours" -> #visit "The workshop" -> footer.
+Old sections (#inside, #craft, #look, #configure, old #shop, live try-on button) are COMMENTED OUT, not deleted (user's rule).
+Single product source: src/products.ts (PRODUCTS, productById, usd). WALTER_FRAMES derives from it.
+Contracts: initSpecimens(after, { bag, onTry(id) }) in src/specimens.ts; initLabTest(after, { getFrameId() }) in src/three/labtest.ts;
+initCamp(after) in src/three/camp.ts. Original copy only; no franchise names/quotes/logos; no drug references.
