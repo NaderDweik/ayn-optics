@@ -19,7 +19,8 @@ self.addEventListener('fetch', (e) => {
     return res;
   };
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then(put).catch(() => caches.match(e.request, { ignoreVary: true }).then((r) => r || caches.match('./', { ignoreVary: true }))));
+    // revalidate with the server (GitHub Pages lets browsers keep a page 10 min): a new deploy shows on the next visit
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(put).catch(() => caches.match(e.request, { ignoreVary: true }).then((r) => r || caches.match('./', { ignoreVary: true }))));
     return;
   }
   e.respondWith(caches.match(e.request, { ignoreVary: true }).then((r) => r || fetch(e.request).then(put)));
