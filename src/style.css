@@ -102,16 +102,25 @@ main, .foot { position: relative; z-index: 2; }
 .hero-mirror[aria-pressed='true'] .eye::after { animation: blinkDot 3.2s infinite; }
 @keyframes blinkDot { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 .hero-now { position: absolute; bottom: 34px; inset-inline-start: var(--pad); display: flex; align-items: center; gap: 14px; font-size: 14px; }
-.dot-live { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 0 var(--red); animation: live 2s infinite; }
-@keyframes live { 70% { box-shadow: 0 0 0 10px rgba(255, 61, 31, 0); } }
+/* the pulse is a scaled ring (transform + opacity on the compositor) instead of an animated box-shadow repaint */
+.dot-live { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.dot-live::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--red); animation: live 2s infinite; }
+@keyframes live { 70% { transform: scale(3.5); opacity: 0; } }
 .rail { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 6px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(16px); }
-.rail button { width: 84px; height: 62px; border-radius: 12px; display: grid; place-items: center; position: relative; transition: background 0.25s; overflow: hidden; }
-.rail button img { width: 100%; height: 100%; object-fit: contain; transition: transform 0.35s; }
-.rail button:hover img { transform: scale(1.12) rotate(-3deg); }
+.rail { align-items: center; left: calc(50% + 8vw); }
+.rail button { width: 136px; height: 92px; border-radius: 13px; display: grid; place-items: start center; padding-top: 6px; position: relative; transition: background 0.25s; overflow: hidden; }
+.rail button img { width: 100%; height: 66px; object-fit: contain; transform: scale(1.5); transition: transform 0.35s; }
+.rail button:hover img { transform: scale(1.64) rotate(-3deg); }
 .rail button.on { background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
-.rail button span { position: absolute; bottom: 3px; font-size: 10px; color: var(--mute); }
+.rail button span { position: absolute; bottom: 7px; font-size: 12px; letter-spacing: 0.01em; color: var(--mute); }
+.rail-all { display: flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; font-size: 13px; color: var(--ink); white-space: nowrap; opacity: 0.85; transition: opacity 0.25s; }
+.rail-all:hover { opacity: 1; }
+.rail-all i { font-style: normal; transition: transform 0.25s; }
+.rail-all:hover i { transform: translateX(3px); }
+[dir='rtl'] .rail-all i { transform: scaleX(-1); }
 .rail button.on span { color: var(--ink); }
-.hero-finish { position: absolute; bottom: 38px; inset-inline-end: var(--pad); display: flex; gap: 8px; }
+/* finishes stand in a column in the corner, so the frames can sit under his face */
+.hero-finish { position: absolute; bottom: 38px; inset-inline-end: var(--pad); display: flex; flex-direction: column-reverse; gap: 8px; }
 
 .sw { width: 26px; height: 26px; border-radius: 50%; position: relative; transition: transform 0.2s; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
 .sw:hover { transform: scale(1.12); }
@@ -142,7 +151,8 @@ main, .foot { position: relative; z-index: 2; }
 .hud.boost .speedo b { color: var(--red); text-shadow: 0 0 24px rgba(255, 61, 31, 0.8); }
 .hud.boost .hud-hint { color: var(--ink); }
 .hud-bar { position: absolute; bottom: -12px; inset-inline: 0; height: 2px; background: var(--line); }
-.hud-bar i { display: block; height: 100%; width: 0; background: var(--red); }
+.hud-bar i, .look-bar i { display: block; height: 100%; width: 100%; background: var(--red); transform: scaleX(0); transform-origin: 0 50%; will-change: transform; }
+.hud-bar i:dir(rtl), .look-bar i:dir(rtl) { transform-origin: 100% 50%; }
 
 .cmp { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .cmp.on { opacity: 1; }
@@ -185,8 +195,8 @@ main, .foot { position: relative; z-index: 2; }
 .look-e { position: absolute; top: 90px; inset-inline-start: var(--pad); z-index: 3; }
 .look-track { display: flex; height: 100%; will-change: transform; }
 .lp { --d: 0; --s: 1; flex: 0 0 100vw; height: 100%; position: relative; overflow: hidden; display: grid; place-items: center; background: radial-gradient(60% 55% at 58% 48%, color-mix(in srgb, var(--c) 42%, transparent), transparent 70%); }
-.lp-name { position: absolute; top: 50%; left: 50%; font: 700 clamp(120px, 24vw, 420px) / 1 var(--disp); letter-spacing: -0.06em; color: transparent; -webkit-text-stroke: 1.5px rgba(243, 239, 233, 0.22); white-space: nowrap; transform: translate(calc(-50% + var(--d) * var(--s) * -18vw), -55%); pointer-events: none; }
-.lp img { position: relative; width: min(78vw, 1100px); filter: drop-shadow(0 40px 60px rgba(0, 0, 0, 0.7)); transform: translateX(calc(var(--d) * var(--s) * 22vw)) rotate(calc(var(--d) * var(--s) * -6deg)) scale(calc(1 - min(1, abs(var(--d))) * 0.15)); }
+.lp-name { position: absolute; top: 50%; left: 50%; font: 700 clamp(120px, 24vw, 420px) / 1 var(--disp); letter-spacing: -0.06em; color: transparent; -webkit-text-stroke: 1.5px rgba(243, 239, 233, 0.22); white-space: nowrap; transform: translate(calc(-50% + var(--d) * var(--s) * -18vw), -55%); pointer-events: none; will-change: transform; }
+.lp img { position: relative; width: min(78vw, 1100px); will-change: transform; transform: translateX(calc(var(--d) * var(--s) * 22vw)) rotate(calc(var(--d) * var(--s) * -6deg)) scale(calc(1 - min(1, abs(var(--d))) * 0.15)); }
 .lp-copy { position: absolute; bottom: 9vh; inset-inline-start: var(--pad); max-width: 420px; display: grid; gap: 8px; transform: translateX(calc(var(--d) * var(--s) * 8vw)); opacity: calc(1 - min(1, abs(var(--d)) * 1.6)); }
 .lp-copy h3 { font: 600 clamp(44px, 5vw, 76px) / 0.95 var(--disp); letter-spacing: -0.04em; }
 .lp-copy p { font-size: 18px; color: #e6e0d8; }
@@ -194,7 +204,6 @@ main, .foot { position: relative; z-index: 2; }
 .lp-copy .btn { justify-self: start; margin-top: 10px; }
 .lp-n { font: 600 12px var(--disp); color: var(--c); letter-spacing: 0.2em; }
 .look-bar { position: absolute; bottom: 4vh; inset-inline: var(--pad); height: 2px; background: var(--line); z-index: 3; }
-.look-bar i { display: block; height: 100%; width: 0; background: var(--red); }
 [dir='rtl'] .lp-name { letter-spacing: 0; }
 [dir='rtl'] .lp { --s: -1; }
 
@@ -318,12 +327,13 @@ main, .foot { position: relative; z-index: 2; }
 
 /* ---------- sound toggle ---------- */
 .snd { display: flex; align-items: center; gap: 3px; height: 35px; }
-.snd i { width: 2px; height: 4px; background: var(--ink); border-radius: 1px; transition: height 0.3s; }
+.snd i { width: 2px; height: 4px; background: var(--ink); border-radius: 1px; transition: transform 0.3s; }
 .snd.on i { animation: eq 0.9s infinite ease-in-out; background: var(--red); }
 .snd.on i:nth-child(2) { animation-delay: -0.3s; }
 .snd.on i:nth-child(3) { animation-delay: -0.6s; }
 .snd.on i:nth-child(4) { animation-delay: -0.15s; }
-@keyframes eq { 50% { height: 14px; } }
+/* scaleY, not height: compositor only, no layout per frame */
+@keyframes eq { 50% { transform: scaleY(3.5); } }
 
 /* ---------- intro + cursor ---------- */
 .hero-copy > * { opacity: 0; transform: translateY(40px); transition: opacity 1s, transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -403,7 +413,9 @@ main, .foot { position: relative; z-index: 2; }
   [dir='rtl'] .mega { font-size: 72px; }
   .hero-now { bottom: 118px; }
   .rail { bottom: 20px; left: var(--pad); right: var(--pad); transform: none; overflow-x: auto; scrollbar-width: none; }
-  .rail button { flex: 0 0 74px; height: 56px; }
+  .rail button { flex: 0 0 84px; height: 66px; }
+  .rail button img { height: 46px; }
+  .rail button span { font-size: 10px; bottom: 4px; }
   .hero-finish { display: none; }
   .beat, .beat.right { inset-inline: var(--pad); text-align: start; top: auto; bottom: 120px; transform: none; }
   .beat.center { bottom: 110px; }

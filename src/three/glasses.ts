@@ -452,12 +452,13 @@ export class Glasses {
       if (o instanceof THREE.Mesh && !o.geometry.userData.shared) o.geometry.dispose();
     });
     this.group.clear();
+    this.ready = Promise.resolve();
     this.parts = [];
     this.temples = [];
     this.engravePlane = undefined;
     for (const k of Object.keys(this.anchors)) delete this.anchors[k];
     if (model.id === 'balad') {
-      void loadBalad().then((a) => {
+      this.ready = loadBalad().then((a) => {
         if (this.model === model) this.buildBalad(a);
       });
       return;
@@ -750,6 +751,8 @@ export class Glasses {
   }
 
   private baladAsset?: BaladAsset;
+  /** resolves when the built model has its geometry (the scanned Balad loads asynchronously) */
+  ready: Promise<void> = Promise.resolve();
 
   /** the scanned frame: front + lenses as is, temples cut off at the hinge plane and hung on hinge pivots */
   private buildBalad(a: BaladAsset): void {

@@ -2,7 +2,7 @@ import './style.css';
 
 declare const __BUILD__: string;
 import Lenis from 'lenis';
-import { Stage } from './three/stage';
+import { Stage, WALTER_MODE, HERO3D_FRAMES as WALTER_FRAMES } from './three/stage';
 import { byId, finishes, models, priceOf, tints, type Config, type Finish, type Tint } from './data';
 import { applyLang, getLang, money, onLang, t, tx } from './i18n';
 import { Bag } from './bag';
@@ -72,7 +72,7 @@ const toast = (s: string) => {
 const sound = new Sound();
 const bag = new Bag((c) => stage.snapshot(c, 320, 220), toast);
 
-const lensGrade = initLensGrade();
+const lensGrade = initLensGrade((g) => stage.setGrade(g));
 lensGrade.setTint(cfg.tint as TintId, true);
 function setConfig(p: Partial<Config>, whirl = false): void {
   if (p.model || p.finish || p.tint) sound.tick(!!p.tint);
@@ -99,16 +99,38 @@ const tintCss = (x: Tint) => `radial-gradient(circle at 35% 30%, #fff -30%, ${x.
 const shots = new Map<string, { a: string; b: string; spin?: string[] }>();
 const SPIN = 14;
 const rail = $('#rail');
-rail.innerHTML = models.map((m) => `<button data-m="${m.id}" role="option" aria-label="${m.name.en}"><span>${m.name.en}</span></button>`).join('');
+// the hero offers four frames, one of each kind (metal aviator, shield, bold acetate, slim round); the rest are a click away
+const HERO_PICKS = ['sahra', 'rum', 'jerash', 'dana'];
+rail.innerHTML = WALTER_MODE
+  ? WALTER_FRAMES.map((f, i) => `<button data-w="${f.id}" role="option" aria-label="${f.name}"${i ? '' : ' class="on"'}><span>${f.name}</span></button>`).join('') +
+    `<a class="rail-all" href="#shop"><span data-i18n="hero.all">All sunglasses</span> <i aria-hidden="true">→</i></a>`
+  : HERO_PICKS.map((id) => byId(models, id))
+    .map((m) => `<button data-m="${m.id}" role="option" aria-label="${m.name.en}"><span>${m.name.en}</span></button>`)
+    .join('') + `<a class="rail-all" href="#shop"><span data-i18n="hero.all">All sunglasses</span> <i aria-hidden="true">→</i></a>`;
 rail.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
   if (!b) return;
+  if (b.dataset.w) {
+    stage.walterWear(b.dataset.w);
+    rail.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    lookAtTile(b, b.matches(':hover') ? 6e4 : 2600);
+    return;
+  }
   const m = byId(models, b.dataset.m!);
   setConfig({ model: m.id, finish: m.finish, tint: m.tint }, true);
-  // he glances down at the frame you picked, then back at you
-  const r = b.getBoundingClientRect();
-  stage.glance(((r.left + r.width / 2) / innerWidth) * 2 - 1, ((r.top + r.height / 2) / innerHeight) * 2 - 1, 1100);
+  // he looks down at the frame you picked, turning his head towards it, then back at you
+  lookAtTile(b, b.matches(':hover') ? 6e4 : 2600);
 });
+// hovering a frame: his whole head turns to it and looks down; leaving the rail, he looks back at you
+function lookAtTile(b: HTMLElement, ms: number): void {
+  const r = b.getBoundingClientRect();
+  stage.tryLook(((r.left + r.width / 2) / innerWidth) * 2 - 1, ((r.top + r.height / 2) / innerHeight) * 2 - 1, ms);
+}
+rail.addEventListener('pointerover', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('button, .rail-all');
+  if (b && (e as PointerEvent).pointerType === 'mouse') lookAtTile(b, 6e4);
+});
+rail.addEventListener('pointerleave', () => stage.releaseTry());
 $('#heroFinish').innerHTML = finishes.map((f) => `<button class="sw" data-f="${f.id}" style="background:${finishCss(f)}" aria-label="${f.name.en}"></button>`).join('');
 $('#heroFinish').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -204,6 +226,7 @@ function renderConfig(): void {
     b.classList.toggle('on', b.dataset.m === m.id);
   });
   $$('#rail button').forEach((b) => {
+    if (b.dataset.w) return; // the test hero's frames keep their own state
     b.classList.toggle('on', b.dataset.m === m.id);
     if (b.dataset.m === m.id) {
       const r = b.getBoundingClientRect();
@@ -486,7 +509,20 @@ onLang(() => {
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lenis = new Lenis({ lerp: reduced ? 1 : 0.085, wheelMultiplier: 0.9 });
 let vel = 0;
-lenis.on('scroll', (l: Lenis) => (vel = l.velocity));
+lenis.on('scroll', (l: Lenis) => {
+  vel = l.velocity;
+  lastScrollT = performance.now();
+});
+let lastScrollT = 0;
+/** background product shots wait for a calm moment (not scrolling, tab visible) so they never take GPU time from
+ *  a moving scene; `cap` ms is the longest a shot that the page needs soon will wait */
+const quiet = async (cap = Infinity) => {
+  const t0 = performance.now();
+  while (performance.now() - t0 < cap) {
+    if (!document.hidden && performance.now() - lastScrollT > 450) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+};
 $$<HTMLAnchorElement>('a[href^="#"]').forEach((a) =>
   a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -506,7 +542,12 @@ const sec = {
 };
 const beats = $$('.beat');
 const labels = $$('.lab');
+let lastDiveO = '';
+let lastDiveBg = '';
 const dive = $('#dive');
+const lookBar = $('#lookBar');
+const rideBar = $('#rideBar');
+const kmhEl = $('#kmh');
 const hud = $('.hud');
 const nav = $('.nav');
 let counted = false;
@@ -536,8 +577,32 @@ const cmp = $('.cmp');
 const chapters = $$<HTMLAnchorElement>('.chapters a');
 let lastCh = '';
 
+// Section boxes in page coordinates, measured on resize / content change; per frame they are offset by the scroll
+// position, so the scroll handler never asks the browser for layout.
+const boxes = new Map<HTMLElement, { top: number; height: number }>();
+let boxesDirty = true;
+const measureBoxes = () => {
+  const y = scrollY;
+  for (const el of boxes.keys()) {
+    const r = el.getBoundingClientRect();
+    boxes.set(el, { top: r.top + y, height: r.height });
+  }
+  boxesDirty = false;
+};
+addEventListener('resize', () => (boxesDirty = true));
+new ResizeObserver(() => (boxesDirty = true)).observe(document.body);
+const rectOf = (el: HTMLElement) => {
+  if (!boxes.has(el)) {
+    boxes.set(el, { top: 0, height: 0 });
+    boxesDirty = true;
+  }
+  if (boxesDirty) measureBoxes();
+  const b = boxes.get(el)!;
+  const top = b.top - lenis.scroll;
+  return { top, bottom: top + b.height, height: b.height };
+};
 const prog = (el: HTMLElement) => {
-  const r = el.getBoundingClientRect();
+  const r = rectOf(el);
   return { r, p: clamp(-r.top / Math.max(1, r.height - innerHeight)) };
 };
 
@@ -568,15 +633,15 @@ stage.onFrame = () => {
   const sx = getLang() === 'ar' ? -1 : 1;
   const ride = prog(sec.ride);
   const craft = prog(sec.craft);
-  const conf = sec.conf.getBoundingClientRect();
-  const shopTop = sec.shop.getBoundingClientRect().top;
+  const conf = rectOf(sec.conf);
+  const shopTop = rectOf(sec.shop).top;
   const look = prog(sec.look);
   const lookR = look.r;
   if (lookR.top < vh && lookR.bottom > 0) {
     const n = LOOK.length - 1;
     const x = look.p * n;
     lookTrack.style.transform = `translate3d(${-sx * x * 100}vw,0,0)`;
-    $('#lookBar').style.width = `${look.p * 100}%`;
+    lookBar.style.transform = `scaleX(${look.p.toFixed(4)})`;
     lookTrack.querySelectorAll<HTMLElement>('.lp').forEach((el, i) => {
       const d = i - x;
       el.style.setProperty('--d', d.toFixed(3));
@@ -593,13 +658,13 @@ stage.onFrame = () => {
   W.compare = -1;
 
   // nav
-  const y = scrollY;
+  const y = lenis.scroll;
   nav.classList.toggle('solid', y > 40);
   nav.classList.toggle('hide', y > lastY + 2 && y > 400 && Math.abs(vel) > 2);
   if (y < lastY - 2) nav.classList.remove('hide');
   lastY = y;
 
-  const ins = sec.inside.getBoundingClientRect();
+  const ins = rectOf(sec.inside);
   if (ins.top <= 0 && ins.bottom >= vh) {
     // the lens dive has its own canvas covering the screen: rest the main stage
     W.mode = 'off';
@@ -644,7 +709,7 @@ stage.onFrame = () => {
       hud.classList.toggle('boost', boost > 0.5);
       diveO = 1 - smooth(DIVE, DIVE + 0.05, p);
       if (p > EXIT - 0.04) diveO = smooth(EXIT - 0.04, EXIT, p);
-      $('#rideBar').style.width = `${q * 100}%`;
+      rideBar.style.transform = `scaleX(${q.toFixed(4)})`;
       // glare comparison sweeps across during the "glare, gone" beat
       const cq = (p - 0.37) / 0.2;
       if (cq > 0 && cq < 1) {
@@ -653,7 +718,8 @@ stage.onFrame = () => {
         cmpOn = true;
         cmp.style.setProperty('--x', `${W.compare * 100}%`);
       }
-      $('#kmh').textContent = String(Math.round(stage.speedNow * 3.6));
+      const kmh = String(Math.round(stage.speedNow * 3.6));
+      if (kmhEl.textContent !== kmh) kmhEl.textContent = kmh;
     }
     for (const b of beats) {
       const at = Number(b.dataset.at);
@@ -719,13 +785,15 @@ stage.onFrame = () => {
   }
   if (W.mode !== 'studio' || craft.r.bottom <= vh * 0.3 || craft.r.top > vh * 0.5) labels.forEach((l) => l.classList.remove('on'));
   sound.update(W.mode, stage.speedNow);
-  dive.style.opacity = String(diveO);
-  dive.style.background = diveBg || '';
+  // write only on change: every inline-style write invalidates style for the frame
+  const dOp = diveO.toFixed(3);
+  if (dOp !== lastDiveO) dive.style.opacity = lastDiveO = dOp;
+  if (diveBg !== lastDiveBg) dive.style.background = lastDiveBg = diveBg;
   hud.classList.toggle('on', hudOn);
   if (!hudOn) boosting = false;
   cmp.classList.toggle('on', cmpOn);
   // chapter index
-  const visit = $('#visit').getBoundingClientRect();
+  const visit = rectOf($('#visit'));
   const ch = ride.r.top > 0 ? 'hero' : ride.r.bottom > vh * 0.5 ? 'ride' : lookR.top > vh * 0.5 ? 'craft' : shopTop > vh * 0.5 ? 'conf' : visit.top > vh * 0.5 ? 'shop' : 'visit';
   if (ch !== lastCh) {
     lastCh = ch;
@@ -756,21 +824,36 @@ if (matchMedia('(pointer: fine)').matches) {
   let y = innerHeight / 2;
   let cx = x;
   let cy = y;
+  const curSpan = cur.querySelector('span')!;
   addEventListener('pointermove', (e) => {
     x = e.clientX;
     y = e.clientY;
+    wake();
     const el = e.target as HTMLElement;
     cur.classList.toggle('hot', !!el.closest('a,button,input,select,.card'));
     cur.classList.toggle('drag', !!el.closest('#drag'));
-    cur.querySelector('span')!.textContent = el.closest('#drag') ? (getLang() === 'ar' ? 'اسحب' : 'Drag') : '';
+    const lab = el.closest('#drag') ? (getLang() === 'ar' ? 'اسحب' : 'Drag') : '';
+    if (curSpan.textContent !== lab) curSpan.textContent = lab;
   });
+  // the follower runs only while it is catching up, then sleeps until the pointer moves again
+  let running = false;
   const loop = () => {
     cx += (x - cx) * 0.22;
     cy += (y - cy) * 0.22;
+    if (Math.abs(x - cx) + Math.abs(y - cy) < 0.15) {
+      cx = x;
+      cy = y;
+      running = false;
+    } else requestAnimationFrame(loop);
     cur.style.transform = `translate(${cx}px, ${cy}px)`;
-    requestAnimationFrame(loop);
   };
-  loop();
+  const wake = () => {
+    if (!running) {
+      running = true;
+      requestAnimationFrame(loop);
+    }
+  };
+  wake();
 }
 
 // ---------- #/routes (used by the portfolio's "inside the demo" links) ----------
@@ -821,9 +904,12 @@ const boot = async () => {
   for (let i = 0; i < models.length; i++) {
     const m = models[i];
     const c = { model: m.id, finish: m.finish, tint: m.tint, engraving: '' };
-    shots.set(m.id, { a: stage.snapshot(c, 640, 440, -0.55), b: '' });
-    const btn = rail.querySelector<HTMLButtonElement>(`[data-m="${m.id}"]`)!;
-    btn.insertAdjacentHTML('afterbegin', `<img src="${shots.get(m.id)!.a}" alt="">`);
+    shots.set(m.id, { a: await stage.snapshot(c, 640, 440, -0.55), b: '' });
+    rail.querySelector(`[data-m="${m.id}"]`)?.insertAdjacentHTML('afterbegin', `<img src="${shots.get(m.id)!.a}" alt="">`);
+    if (WALTER_MODE && i < WALTER_FRAMES.length) {
+      const f = WALTER_FRAMES[i];
+      rail.querySelector(`[data-w="${f.id}"]`)?.insertAdjacentHTML('afterbegin', `<img src="${await stage.walterShot(f.id, 640, 440)}" alt="">`);
+    }
     bar.style.width = `${35 + ((i + 1) / models.length) * 60}%`;
     await new Promise((r) => setTimeout(r, 0));
   }
@@ -840,20 +926,25 @@ const boot = async () => {
     .then(() => {
       stage.ride.addSigns();
       stage.ride.addGantries();
+      return stage.warm();
     });
   if (shared) setTimeout(() => lenis.scrollTo('#configure', { duration: 2 }), 900);
   else setTimeout(route, 700);
   for (const { id } of LOOK) {
     await new Promise((r) => setTimeout(r, 60));
     const m = byId(models, id);
-    lookShots.set(id, stage.snapshot({ model: id, finish: m.finish, tint: m.tint, engraving: '' }, 1280, 760, -0.5));
+    // the drop shadow is baked into the shot (a CSS drop-shadow on a moving image re-blurs every frame); CSS was
+    // drop-shadow(0 40px 60px) at ~0.86 display scale: 60px is a std deviation, canvas shadowBlur is 2 sigma
+    await quiet(2500);
+    lookShots.set(id, await stage.snapshot({ model: id, finish: m.finish, tint: m.tint, engraving: '' }, 1280, 760, -0.5, { y: 46, blur: 140, a: 0.7 }));
   }
   renderLook();
   // second angle for hover, when the browser is idle
   for (const m of models) {
     await new Promise((r) => setTimeout(r, 120));
     const s = shots.get(m.id)!;
-    s.b = stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 640, 440, 0.6);
+    await quiet();
+    s.b = await stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 640, 440, 0.6);
     const img = grid.querySelector<HTMLImageElement>(`.card[data-m="${m.id}"] img.b`);
     if (img) img.src = s.b;
   }
@@ -863,7 +954,8 @@ const boot = async () => {
       for (let i = 0; i < SPIN; i++) {
         while (W.mode === 'ride' || document.hidden) await new Promise((r) => setTimeout(r, 600));
         await new Promise((r) => ('requestIdleCallback' in window ? requestIdleCallback(r, { timeout: 500 }) : setTimeout(r, 40)));
-        frames.push(stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 560, 385, -1.2 + (1.3 * i) / (SPIN - 1)));
+        await quiet();
+        frames.push(await stage.snapshot({ model: m.id, finish: m.finish, tint: m.tint, engraving: '' }, 560, 385, -1.2 + (1.3 * i) / (SPIN - 1)));
       }
       shots.get(m.id)!.spin = frames;
     }

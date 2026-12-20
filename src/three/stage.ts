@@ -10,6 +10,40 @@ import { Glasses } from './glasses';
 import { photoStudio, studioEnvironment } from './env';
 import studioUrl from '../assets/studio.hdr?url';
 import { Ride } from './ride';
+import ShotWorker from './shot-worker?worker';
+import { WalterHead, WALTER_FRAMES } from './walter';
+import { HeroHead, HEAD_FRAMES } from './head3d';
+
+/** the hero: Walter, the real 3D bust (default); ?hero=3d for the other 3D head, ?hero=portrait for the old photo portrait */
+const HERO3D = new URLSearchParams(location.search).get('hero') ?? 'walter';
+export const WALTER_MODE = HERO3D === 'walter' || HERO3D === '3d';
+/** the frames the 3D head can wear */
+export const HERO3D_FRAMES = HERO3D === 'walter' ? WALTER_FRAMES : HEAD_FRAMES;
+/** his frame's width as a share of the screen height (wide screens) */
+const WALTER_SIZE = 0.4;
+/** and how far right of the portrait's spot he sits (share of the screen width, wide screens) */
+const WALTER_SHIFT = 0.05;
+
+export type ShotShadow = { y: number; blur: number; a: number };
+let shotWorker: Worker | null = null;
+let shotId = 0;
+const shotWaiting = new Map<number, (u: string) => void>();
+/** WebP-encode a shot in a worker (and bake its drop shadow there): no encode cost on the main thread. */
+function encodeShot(px: Uint8ClampedArray<ArrayBuffer>, w: number, h: number, shadow?: ShotShadow): Promise<string> {
+  if (!shotWorker) {
+    shotWorker = new ShotWorker();
+    shotWorker.onmessage = (e: MessageEvent<{ id: number; blob?: Blob }>) => {
+      const done = shotWaiting.get(e.data.id);
+      shotWaiting.delete(e.data.id);
+      done?.(e.data.blob ? URL.createObjectURL(e.data.blob) : '');
+    };
+  }
+  const id = ++shotId;
+  return new Promise((res) => {
+    shotWaiting.set(id, res);
+    shotWorker!.postMessage({ id, px, w, h, shadow }, [px.buffer]);
+  });
+}
 import { byId, finishes, models, tints, type Config } from '../data';
 import { FACE } from './face';
 import { HEAD } from './head-mesh';
@@ -21,6 +55,9 @@ import flowUrl from '../assets/head-flow.webp';
 
 // the portrait's face pose in image units (x right, y up, 1 = image height), same maths as the live try-on
 const IA = FACE.w / FACE.h;
+/** hero framing on wide screens: how much closer than "cover", and where his eyes sit (fraction of the view from centre) */
+const HERO_CLOSE = 1.38;
+const HERO_EYES = [0.11, 0.05] as const;
 const FP = (i: number) => {
   const p = FACE.pts[i];
   return new THREE.Vector3((p[0] - 0.5) * IA, 0.5 - p[1], -p[2] * IA);
@@ -174,6 +211,44 @@ export class Stage {
   private bloom: UnrealBloomPass;
   private cmp: ShaderPass;
   private look: ShaderPass;
+  private gradePass: ShaderPass;
+  private msaaOff = false;
+  private grade = { from: [1, 1, 1, 0, 0], to: [1, 1, 1, 0, 0], t0: -1 };
+
+  /** Ease the canvas grade to new values over 0.6 s (the CSS `transition: filter .6s ease` it replaces). */
+  setGrade(g: { contrast: number; saturate: number; brightness: number; sepia: number; hue: number }): void {
+    const G = this.grade;
+    G.from = this.gradeNow();
+    G.to = [g.contrast, g.saturate, g.brightness, g.sepia, (g.hue * Math.PI) / 180];
+    G.t0 = performance.now();
+  }
+
+  private gradeNow(): number[] {
+    const G = this.grade;
+    if (G.t0 < 0) return G.to.slice();
+    const k = Math.min(1, (performance.now() - G.t0) / 600);
+    // CSS "ease" = cubic-bezier(.25,.1,.25,1); solved for x numerically
+    let u = k;
+    for (let i = 0; i < 6; i++) {
+      // x(u) = 0.75u - 0.75u^2 + u^3 for this curve
+      const x = 0.75 * u - 0.75 * u * u + u ** 3 - k;
+      const dx = 0.75 - 1.5 * u + 3 * u * u;
+      u = Math.min(1, Math.max(0, u - x / dx));
+    }
+    const e = 3 * (1 - u) ** 2 * u * 0.1 + 3 * (1 - u) * u * u + u ** 3;
+    return G.from.map((f, i) => f + (G.to[i] - f) * e);
+  }
+
+  private applyGrade(): void {
+    const v = this.gradeNow();
+    const U = this.gradePass.uniforms;
+    U.uC.value = v[0];
+    U.uS.value = v[1];
+    U.uB.value = v[2];
+    U.uSep.value = v[3];
+    U.uHue.value = v[4];
+    this.gradePass.enabled = Math.abs(v[0] - 1) + Math.abs(v[1] - 1) + Math.abs(v[2] - 1) + v[3] + Math.abs(v[4]) > 1e-4;
+  }
   private pointer = new THREE.Vector2();
   private pointerS = new THREE.Vector2();
   private clock = new THREE.Timer();
@@ -212,6 +287,29 @@ export class Stage {
   /** look at a screen point (NDC, y down) for a moment */
   glance(x: number, y: number, ms = 1300): void {
     this.gaze = { x, y, until: performance.now() + ms };
+  }
+  /** trying a frame on: he looks down at the picked one (NDC, y down), his head turned towards it */
+  private trying = { x: 0, y: 0, until: 0 };
+  private walter?: WalterHead | HeroHead;
+  private personLayers: THREE.Mesh[] = [];
+  /** neck lean (roll rad, shift px x/y) and its velocity: trails the head a little, so the body carries weight */
+  private lean = { a: 0, x: 0, y: 0, va: 0, vx: 0, vy: 0 };
+  tryLook(x: number, y: number, ms = 2600): void {
+    this.trying = { x, y, until: performance.now() + ms };
+  }
+  /** test hero: put one of his frames on */
+  walterWear(id: string): void {
+    this.walter?.wear(id);
+  }
+  /** test hero: a product shot of one of his frames */
+  walterShot(id: string, w: number, h: number): Promise<string> {
+    const job = this.shotQueue.then(async () => (this.walter ? this.shoot(await this.walter.frameShot(id), w, h, -0.55) : ''));
+    this.shotQueue = job.catch(() => '');
+    return job;
+  }
+  /** the pointer left the frames: look back at you soon */
+  releaseTry(ms = 450): void {
+    this.trying.until = Math.min(this.trying.until, performance.now() + ms);
   }
   /** where the selected frame sits in the rail (NDC, y down) */
   setRail(x: number, y: number): void {
@@ -260,9 +358,12 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement, config: Config) {
     this.config = { ...config };
     this.light = matchMedia('(max-width: 820px)').matches || (navigator.hardwareConcurrency ?? 8) <= 4;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    // no MSAA on the canvas: every frame reaches it through the composer as one full-screen quad, so a
+    // multisampled default framebuffer only costs a resolve per frame and changes no pixel
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
     this.maxPR = Math.min(devicePixelRatio, this.light ? 1.5 : 1.75);
     this.renderer.setPixelRatio(this.maxPR);
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.setClearColor(0x000000, 0);
@@ -343,7 +444,7 @@ export class Stage {
         uLook: { value: new THREE.Vector2() }, uBlink: { value: 0 },
         uFlow: { value: flowTex }, uFlowBox: { value: new THREE.Vector4(...GRID.box) }, uPose: { value: NEUTRAL.clone() }, uNeutral: { value: NEUTRAL },
         uFlowGrid: { value: new THREE.Vector4(GRID.cols, GRID.rows, 0.5 / GRID.tile[0], 0.5 / GRID.tile[1]) }, uFlowR: { value: GRID.range },
-        uExpr: { value: new THREE.Vector2() }, uShade: { value: 0 }, uBreath: { value: 0 }, uShadowTex: { value: null }, uShadowK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uShadowOff: { value: new THREE.Vector2(0, 0) },
+        uExpr: { value: new THREE.Vector2() }, uLean: { value: new THREE.Vector3() }, uLeanP: { value: new THREE.Vector3(RIG.c.x, RIG.collarY + RIG.r.y * 0.3, RIG.r.y / 0.86) }, uShade: { value: 0 }, uBreath: { value: 0 }, uShadowTex: { value: null }, uShadowK: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uShadowOff: { value: new THREE.Vector2(0, 0) },
         uHead: { value: new THREE.Vector2() }, uSmile: { value: 0 },
         uHeadC: { value: RIG.c }, uHeadR: { value: RIG.r }, uNeck: { value: new THREE.Vector2(RIG.chinY, RIG.collarY) },
         uMouth: { value: MOUTH }, uCheek: { value: CHEEK }, uMouthW: { value: mouthW },
@@ -356,7 +457,7 @@ export class Stage {
         uniform vec2 uMouth[2]; uniform vec2 uCheek[2]; uniform float uMouthW; uniform float uLayer; uniform vec3 uCut;
         uniform vec3 uShine[2]; uniform float uWhite[2]; uniform sampler2D uIrisTex;
         uniform sampler2D uFlow; uniform vec4 uFlowBox; uniform vec4 uFlowGrid; uniform vec2 uPose; uniform vec2 uNeutral; uniform float uFlowR;
-        uniform vec2 uExpr; uniform float uShade; uniform float uBreath; uniform sampler2D uShadowTex; uniform float uShadowK; uniform vec2 uRes; uniform vec2 uShadowOff;
+        uniform vec2 uExpr; uniform float uShade; uniform float uBreath; uniform vec3 uLean; uniform vec3 uLeanP; uniform sampler2D uShadowTex; uniform float uShadowK; uniform vec2 uRes; uniform vec2 uShadowOff;
         // head motion learnt from LivePortrait (tools/build-flow.py): per pose, where each pixel came from in the picture
         // rg = flow, b = him (1) or backdrop (0) in that frame
         vec3 flowAt(vec2 uv, vec2 cell){
@@ -435,6 +536,14 @@ export class Stage {
           // him stays put
           P0.y += uBreath * (0.3 + 0.7 * smoothstep(520.0, 720.0, P0.y)) * smoothstep(560.0, 380.0, abs(P0.x - 1030.0));
           // sample where the content came from: head rotation, then the smile
+          // the neck: the whole head and neck lean and tilt from the collar (roll, shift), the shoulders stay put
+          {
+            vec2 d = P0 - uLeanP.xy;
+            float w = smoothstep(uLeanP.y - uLeanP.z * 0.1, uNeck.x, P0.y) * smoothstep(uLeanP.z * 1.7, uLeanP.z * 0.95, abs(d.x));
+            float a = -uLean.x * w;
+            vec2 q = d - uLean.yz * w;
+            P0 = uLeanP.xy + vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
+          }
           vec3 HF = headFlow(P0);
           vec2 P = P0 + HF.xy;
           P -= smileDisp(P);
@@ -522,6 +631,7 @@ export class Stage {
     headMesh.renderOrder = -9;
     headMesh.frustumCulled = false;
     this.faceGroup.add(headMesh);
+    this.personLayers.push(headMesh);
     // jacket + collar: still, in front of the neck, so the chin can tuck behind it
     const jacketMat = new THREE.ShaderMaterial({
       uniforms: { ...this.portraitMat.uniforms, uLayer: { value: 2 } },
@@ -537,6 +647,7 @@ export class Stage {
     jacket.renderOrder = -8;
     jacket.position.z = 0.2;
     this.faceGroup.add(jacket);
+    this.personLayers.push(jacket);
     // worn glasses + their soft shadow on the face + an invisible head that hides the temples
     this.camera.add(this.wearHolder);
     this.wearHolder.add(this.wear.group);
@@ -560,6 +671,25 @@ export class Stage {
     this.wearHolder.add(head);
     this.wearHolder.visible = false;
     this.faceGroup.visible = false;
+    if (WALTER_MODE) {
+      const w = (this.walter = HERO3D === 'walter' ? new WalterHead() : new HeroHead());
+      w.group.visible = false;
+      this.camera.add(w.group);
+      for (const m of this.personLayers) m.visible = false;
+      // his own light: a soft key from above left, a cool fill, the warm rim of the sun behind him
+      // the scan's skin is paler than the earlier test head: less key, so it does not burn out
+      const key = new THREE.DirectionalLight('#fff1e6', HERO3D === '3d' ? 1.55 : 2.4);
+      key.position.set(-1.6, 2.2, 2.5);
+      const fill = new THREE.DirectionalLight('#9fb4ff', 0.35);
+      fill.position.set(2.5, -0.5, 1.5);
+      const rimW = new THREE.DirectionalLight('#ff5a32', 3.2);
+      rimW.position.set(2.2, 1.2, -2.5);
+      const rimW2 = new THREE.DirectionalLight('#ff5a32', 1.6);
+      rimW2.position.set(-2.4, 0.6, -2.5);
+      this.camera.add(key, fill, rimW, rimW2);
+      w.wear(HERO3D_FRAMES[0].id);
+      w.ready.catch((e) => console.error('walter', e));
+    }
 
     this.ride = new Ride(this.light);
     this.ride.scene.environment = this.studio.environment;
@@ -569,11 +699,18 @@ export class Stage {
     this.pov.group.scale.setScalar(0.74);
     this.ride.hideInMirror.push(this.pov.group);
 
-    this.composer = new EffectComposer(this.renderer);
+    // MSAA in the composer's own buffer (the canvas never sees geometry, so this is where anti-aliasing has to live):
+    // thin titanium rims crawl without it, most of all in the hero close-up; phones / weak CPUs keep the cheap path
+    const crt = new THREE.WebGLRenderTarget(this.w || 1, this.h || 1, { type: THREE.HalfFloatType, samples: this.light ? 0 : 4 });
+    this.composer = new EffectComposer(this.renderer, crt);
     this.renderPass = new RenderPass(this.studio, this.camera);
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.5, 0.82);
     this.composer.addPass(this.bloom);
+    // bloom is a wide, soft glow: building its mip chain from quarter resolution instead of half looks the same
+    // and costs a quarter of the fill
+    const bloomSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (w: number, h: number) => bloomSize(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
     // "without the lens" half: washed out, hazy, glary
     this.cmp = new ShaderPass({
       uniforms: { tDiffuse: { value: null }, uSplit: { value: -1 } },
@@ -638,6 +775,38 @@ export class Stage {
     this.look.enabled = false;
     this.composer.addPass(this.look);
     this.composer.addPass(new OutputPass());
+    // the site grade of the chosen lens (CSS filter maths: contrast, saturate, brightness, sepia, hue-rotate, in that
+    // order, clamped after each step like the spec), in sRGB after the output transform
+    this.gradePass = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uC: { value: 1 }, uS: { value: 1 }, uB: { value: 1 }, uSep: { value: 0 }, uHue: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uC, uS, uB, uSep, uHue; varying vec2 vUv;
+        void main(){
+          vec4 t = texture2D(tDiffuse, vUv);
+          if (t.a <= 0.0) { gl_FragColor = t; return; }
+          vec3 c = clamp(t.rgb / t.a, 0.0, 1.0);
+          c = clamp((c - 0.5) * uC + 0.5, 0.0, 1.0);
+          float s = uS;
+          c = clamp(vec3(
+            dot(c, vec3(0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s)),
+            dot(c, vec3(0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s)),
+            dot(c, vec3(0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s))), 0.0, 1.0);
+          c = clamp(c * uB, 0.0, 1.0);
+          float a = 1.0 - clamp(uSep, 0.0, 1.0);
+          c = clamp(vec3(
+            dot(c, vec3(0.393 + 0.607 * a, 0.769 - 0.769 * a, 0.189 - 0.189 * a)),
+            dot(c, vec3(0.349 - 0.349 * a, 0.686 + 0.314 * a, 0.168 - 0.168 * a)),
+            dot(c, vec3(0.272 - 0.272 * a, 0.534 - 0.534 * a, 0.131 + 0.869 * a))), 0.0, 1.0);
+          float co = cos(uHue), si = sin(uHue);
+          c = clamp(vec3(
+            dot(c, vec3(0.213 + co * 0.787 - si * 0.213, 0.715 - co * 0.715 - si * 0.715, 0.072 - co * 0.072 + si * 0.928)),
+            dot(c, vec3(0.213 - co * 0.213 + si * 0.143, 0.715 + co * 0.285 + si * 0.140, 0.072 - co * 0.072 - si * 0.283)),
+            dot(c, vec3(0.213 - co * 0.213 - si * 0.787, 0.715 - co * 0.715 + si * 0.715, 0.072 + co * 0.928 + si * 0.072))), 0.0, 1.0);
+          gl_FragColor = vec4(c * t.a, t.a);
+        }`,
+    });
+    this.gradePass.enabled = false;
+    this.composer.addPass(this.gradePass);
 
     this.apply(config, true);
     // light sweep across the product lenses (screen-space band, studio only), on top of the glass shader
@@ -702,86 +871,115 @@ export class Stage {
     this.ride.setSize(this.w, this.h);
   }
 
-  /** Render a product shot of any config to a data URL (used for the shop grid + bag). */
-  snapshot(c: Config, w = 640, h = 440, angle = -0.55): string {
-    const g = new Glasses();
-    g.build(byId(models, c.model));
-    g.setFinish(byId(finishes, c.finish));
-    g.setTint(byId(tints, c.tint));
-    g.setEngraving(c.engraving);
+  /** Product-shot rig, built once: glasses per model, lights, camera and render targets are reused so the
+   *  shaders compile once and nothing is rebuilt per shot. */
+  private shotRig?: {
+    scene: THREE.Scene; holder: THREE.Group; cam: THREE.PerspectiveCamera; quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    qs: THREE.Scene; qc: THREE.OrthographicCamera; glasses: Map<string, Glasses>; rts: Map<string, [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]>;
+  };
+  private shotQueue: Promise<unknown> = Promise.resolve();
+
+  /** Compile every shader of the ride and the studio in the background (KHR_parallel_shader_compile), so no
+   *  section stalls the first time it is drawn. */
+  async warm(): Promise<void> {
+    try {
+      await this.renderer.compileAsync(this.studio, this.camera);
+      await this.renderer.compileAsync(this.ride.scene, this.ride.camera);
+    } catch {
+      /* warm-up is best effort */
+    }
+  }
+
+  private rig() {
+    if (this.shotRig) return this.shotRig;
     const scene = new THREE.Scene();
     scene.environment = this.studio.environment;
     const holder = new THREE.Group();
-    holder.add(g.group);
-    holder.rotation.set(0.12, angle, 0);
     scene.add(holder);
     const l = new THREE.DirectionalLight('#ffffff', 1.4);
     l.position.set(2, 3, 4);
     const r = new THREE.DirectionalLight('#ff4a2a', 2);
     r.position.set(-3, 1, -3);
     scene.add(l, r);
-    const cam = new THREE.PerspectiveCamera(30, w / h, 0.01, 50);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
     cam.position.set(0, 0.03, 2.75);
-    const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType });
-    const prevRT = this.renderer.getRenderTarget();
-    const prevTM = this.renderer.toneMapping;
-    this.renderer.setRenderTarget(rt);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.clear();
-    this.renderer.render(scene, cam);
-    // read back (half float -> 8 bit with tone mapping done by a quick blit through the output path)
-    const out = new THREE.WebGLRenderTarget(w, h);
+    // tone map (ACES) + gamma, un-premultiply and flip Y on the GPU: the read-back rows come out top-down, straight alpha
     const quad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({
-        uniforms: { t: { value: rt.texture } },
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }',
+        uniforms: { t: { value: null } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = vec2(uv.x, 1. - uv.y); gl_Position = vec4(position.xy,0.,1.); }',
         fragmentShader: `uniform sampler2D t; varying vec2 vUv;
           vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.); }
-          void main(){ vec4 c = texture2D(t, vUv); vec3 col = aces(c.rgb*1.05/max(c.a,0.0001)); col = pow(col, vec3(1./2.2)); gl_FragColor = vec4(col*c.a, c.a); }`,
-        transparent: true,
+          void main(){ vec4 c = texture2D(t, vUv); vec3 col = aces(c.rgb*1.05/max(c.a,0.0001)); col = pow(col, vec3(1./2.2)); gl_FragColor = vec4(col, c.a); }`,
+        blending: THREE.NoBlending,
+        depthTest: false,
+        depthWrite: false,
       }),
     );
     const qs = new THREE.Scene();
     qs.add(quad);
     const qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.setRenderTarget(out);
-    this.renderer.clear();
-    this.renderer.render(qs, qc);
-    const px = new Uint8Array(w * h * 4);
-    this.renderer.readRenderTargetPixels(out, 0, 0, w, h, px);
-    this.renderer.setRenderTarget(prevRT);
-    this.renderer.toneMapping = prevTM;
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const ctx = cv.getContext('2d')!;
-    const img = ctx.createImageData(w, h);
-    // flip Y and un-premultiply
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const s = ((h - 1 - y) * w + x) * 4;
-        const d = (y * w + x) * 4;
-        const a = px[s + 3] / 255 || 1;
-        img.data[d] = Math.min(255, px[s] / a);
-        img.data[d + 1] = Math.min(255, px[s + 1] / a);
-        img.data[d + 2] = Math.min(255, px[s + 2] / a);
-        img.data[d + 3] = px[s + 3];
+    return (this.shotRig = { scene, holder, cam, quad, qs, qc, glasses: new Map(), rts: new Map() });
+  }
+
+  /** Render a product shot of any config; resolves to an object URL (WebP). Shots run one at a time. */
+  snapshot(c: Config, w = 640, h = 440, angle = -0.55, shadow?: ShotShadow): Promise<string> {
+    const job = this.shotQueue.then(() => this.shoot(c, w, h, angle, shadow));
+    this.shotQueue = job.catch(() => undefined);
+    return job;
+  }
+
+  private async shoot(c: Config | THREE.Object3D, w: number, h: number, angle: number, shadow?: ShotShadow): Promise<string> {
+    const R = this.rig();
+    R.scene.environment = this.studio.environment; // the HDR replaces the procedural env after load
+    R.holder.clear();
+    if (c instanceof THREE.Object3D) R.holder.add(c);
+    else {
+      let g = R.glasses.get(c.model);
+      if (!g) {
+        g = new Glasses();
+        g.build(byId(models, c.model));
+        R.glasses.set(c.model, g);
       }
+      await g.ready; // a shot taken before the scanned model arrives would be empty
+      g.setFinish(byId(finishes, c.finish));
+      g.setTint(byId(tints, c.tint));
+      g.setEngraving(c.engraving);
+      R.holder.add(g.group);
     }
-    ctx.putImageData(img, 0, 0);
-    rt.dispose();
-    out.dispose();
-    scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
-    quad.geometry.dispose();
-    (quad.material as THREE.Material).dispose();
-    g.logoMat.map?.dispose();
-    g.engraveMat.map?.dispose();
-    [g.frameMat, g.lensMat, g.tipMat, g.padMat, g.engraveMat, g.logoMat].forEach((m) => m.dispose());
-    return cv.toDataURL('image/webp', 0.9);
+    R.holder.rotation.set(0.12, angle, 0);
+    R.cam.aspect = w / h;
+    R.cam.updateProjectionMatrix();
+    const key = w + 'x' + h;
+    let pair = R.rts.get(key);
+    if (!pair) {
+      pair = [new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType }), new THREE.WebGLRenderTarget(w, h)];
+      R.rts.set(key, pair);
+    }
+    const [rt, out] = pair;
+    const re = this.renderer;
+    const prevRT = re.getRenderTarget();
+    const prevTM = re.toneMapping;
+    const prevCC = re.getClearColor(new THREE.Color());
+    const prevCA = re.getClearAlpha();
+    re.setRenderTarget(rt);
+    re.setClearColor(0x000000, 0);
+    re.clear();
+    re.render(R.scene, R.cam);
+    R.quad.material.uniforms.t.value = rt.texture;
+    re.toneMapping = THREE.NoToneMapping;
+    re.setRenderTarget(out);
+    re.clear();
+    re.render(R.qs, R.qc);
+    re.setRenderTarget(prevRT);
+    re.toneMapping = prevTM;
+    re.setClearColor(prevCC, prevCA);
+    R.holder.clear();
+    // async read-back (PBO + fence): the main thread never waits on the GPU
+    const px = new Uint8ClampedArray(w * h * 4);
+    await re.readRenderTargetPixelsAsync(out, 0, 0, w, h, px);
+    return encodeShot(px, w, h, shadow);
   }
 
   /** place the portrait to cover the screen and fit the worn glasses on the face */
@@ -789,19 +987,23 @@ export class Stage {
     const vis = c.face * this.faceReady;
     this.faceGroup.visible = this.wearHolder.visible = vis > 0.01;
     this.pivot.visible = vis < 0.6;
+    if (this.walter) {
+      this.walter.group.visible = this.faceGroup.visible;
+      this.wearHolder.visible = false;
+    }
     if (!this.faceGroup.visible) return;
     const D = 6;
     const hF = 2 * D * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const wF = hF * this.camera.aspect;
     const tall = this.camera.aspect < 1;
-    // wide screens: cover; tall screens: smaller, at the top, copy underneath
-    const S0 = tall ? Math.max(hF * 0.6, (wF * 1.25) / IA) : Math.max(hF, wF / IA) * 1.02;
+    // wide screens: close up (head filling most of the height, crown just cut), tall screens: smaller, at the top
+    const S0 = tall ? Math.max(hF * 0.6, (wF * 1.25) / IA) : Math.max(hF, wF / IA) * 1.02 * HERO_CLOSE;
     const z = c.zoom;
     const S = S0 * (1 + z * z * 2.2) * (1 + Math.sin(t * 0.4) * 0.004);
     const fe = FACE_POSE.eyes;
     // where the eyes should be on screen: as shot on wide screens, centred high on tall ones, centre when zooming in
-    const tx0 = tall ? 0 : fe.x * S;
-    const ty0 = tall ? hF * 0.27 : fe.y * S;
+    const tx0 = tall ? 0 : wF * HERO_EYES[0];
+    const ty0 = tall ? hF * 0.27 : hF * HERO_EYES[1];
     let gx = lerp(tx0, 0, z) - fe.x * S + this.pointerS.x * -0.04 * (1 - z);
     let gy = lerp(ty0, hF * 0.04, z) - fe.y * S + this.pointerS.y * 0.025 * (1 - z);
     const mx = Math.max(0, (IA * S - wF) / 2);
@@ -821,13 +1023,19 @@ export class Stage {
     const now = performance.now();
     let gx2 = this.pointer.x;
     let gy2 = this.pointer.y;
-    if (now < this.gaze.until) {
+    // looking down at the frames (just picked one, or checking the rail in his routine): head well down, turned to it
+    let atRail = now < this.trying.until;
+    if (atRail) {
+      gx2 = this.trying.x;
+      gy2 = this.trying.y;
+    } else if (now < this.gaze.until) {
       gx2 = this.gaze.x;
       gy2 = this.gaze.y;
     } else if (now - this.lastMove > 2600) {
       const beat = Math.floor(t / 2.8) % 6;
       const spots: [number, number][] = [[ex, -ey], [this.rail.x, this.rail.y], [ex, -ey], [-0.55, -0.15], [ex + 0.35, -ey - 0.25], [this.rail.x - 0.3, this.rail.y]];
       [gx2, gy2] = spots[beat];
+      atRail = beat === 1 || beat === 5;
     }
     const hold = 1 - Math.min(1, c.lift * 1.5);
     // where he wants to look, as angles (rad, x right, y down)
@@ -858,8 +1066,15 @@ export class Stage {
     // asked for less motion: the head barely turns (the eyes still follow, and he still blinks)
     const calm = REDUCED ? 0.3 : 1;
     const pp = this.puppet;
-    let ty = (THREE.MathUtils.clamp(g.toX * DEG * 0.5, -15, 15) + noise(t * 0.31) * 1.3) * calm;
-    let tp = (THREE.MathUtils.clamp(g.toY * DEG * 0.55, -7, 17) + noise(t * 0.23 + 7.3) * 0.9) * calm;
+    // the 3D head follows the pointer itself (continuous), not the eyes' jump targets, so the neck glides with the mouse
+    const hx = this.walter ? tgx : g.toX, hy = this.walter ? tgy : g.toY;
+    let ty = (THREE.MathUtils.clamp(hx * DEG * 0.75, -19, 19) + noise(t * 0.31) * 1.3) * calm;
+    let tp = (THREE.MathUtils.clamp(hy * DEG * 0.7, -8, 18) + noise(t * 0.23 + 7.3) * 0.9) * calm;
+    if (atRail && hold > 0.5) {
+      // a real look down: chin towards the chest (the pose grid goes to 20 deg), the head carrying most of the turn
+      ty = (THREE.MathUtils.clamp((gx2 - ex) * 72, -20, 20) + noise(t * 0.31) * 0.8) * calm;
+      tp = (18.5 + noise(t * 0.23 + 7.3) * 0.6) * calm;
+    }
     if (pp) {
       // he copies the visitor: their head drives his (a stiffer spring, so it feels live), their eyes his eyes
       ty = THREE.MathUtils.clamp(pp.yaw, -15, 15);
@@ -867,17 +1082,47 @@ export class Stage {
       g.x = pp.gx + this.headP.y / DEG;
       g.y = pp.gy + this.headP.x / DEG;
     }
-    const K = pp ? 40 : 9;
-    const C = 2 * Math.sqrt(K) * 0.92;
+    // the 3D head: a little quicker, and critically damped, so it glides after the mouse and settles without a wobble
+    const K = pp ? 40 : this.walter ? 11 : 9;
+    const C = 2 * Math.sqrt(K) * (this.walter && !pp ? 1.0 : 0.92);
     this.headV.x += ((tp - this.headP.x) * K - this.headV.x * C) * dt;
     this.headV.y += ((ty - this.headP.y) * K - this.headV.y * C) * dt;
     this.headP.addScaledVector(this.headV, dt);
+    {
+      // the neck follows the head on a slower spring: turning, he leans into it and tilts towards that side; looking
+      // down, the head comes forward and drops a little
+      const fh = (this.portraitMat.uniforms.uLeanP.value as THREE.Vector3).z;
+      const L = this.lean;
+      const yawN = THREE.MathUtils.clamp(this.headP.y / 20, -1.2, 1.2);
+      const pitN = THREE.MathUtils.clamp(this.headP.x / 20, -0.5, 1.1);
+      const ta = yawN * 0.075 * calm, tx = yawN * fh * 0.075 * calm, tyy = pitN * fh * 0.05 * calm;
+      const LK = 6, LC = 2 * Math.sqrt(LK) * 0.95;
+      L.va += ((ta - L.a) * LK - L.va * LC) * dt;
+      L.vx += ((tx - L.x) * LK - L.vx * LC) * dt;
+      L.vy += ((tyy - L.y) * LK - L.vy * LC) * dt;
+      L.a += L.va * dt;
+      L.x += L.vx * dt;
+      L.y += L.vy * dt;
+      (this.portraitMat.uniforms.uLean.value as THREE.Vector3).set(L.a, L.x, L.y);
+    }
     // dev only: window.__face = { yaw, pitch, gx, gy, blink, smile, brow } pins the pose (screenshots / tuning)
     const ov = import.meta.env.DEV ? (window as unknown as { __face?: Record<string, number> }).__face : undefined;
     if (ov) {
       this.headP.set(ov.pitch ?? 0, ov.yaw ?? 0);
       g.x = (ov.gx ?? 0) + this.headP.y / DEG;
       g.y = (ov.gy ?? 0) + this.headP.x / DEG;
+    }
+    if (this.walter) {
+      // the 3D head: in front of the backdrop, his eyes where the portrait's were; the neck takes the turn and the lean
+      const W = this.walter.group;
+      const zz = 0.55;
+      const sz = (tall ? wF * 0.62 : hF * WALTER_SIZE) * zz * (1 + z * z * 2.2);
+      W.position.set((ex * (wF / 2) + (tall ? 0 : WALTER_SHIFT * wF)) * zz, ey * (hF / 2) * zz + Math.sin(t * 1.25) * 0.002 * sz, -D * zz);
+      W.scale.setScalar(sz);
+      if (this.walter instanceof WalterHead) this.walter.setTall(tall);
+      this.walter.pose(this.headP.y * 1.25, this.headP.x * 1.1, -this.lean.a * 0.8);
+      // his eyes do the rest of the look: the gaze minus what the head already turned
+      this.walter.look(g.x - (this.headP.y * 1.25) / DEG, g.y - (this.headP.x * 1.1) / DEG, this.portraitMat.uniforms.uBlink.value as number);
     }
     const lpYaw = this.headP.y * LP_YAW;
     const lpPitch = this.headP.x * LP_PITCH;
@@ -924,6 +1169,15 @@ export class Stage {
     const local = fp.pos.clone().sub(hc).applyQuaternion(hrot).add(hc);
     local.x = fp.pos.x + mx0 / FACE.h;
     local.y = fp.pos.y - my0 / FACE.h;
+    // the neck lean moves the eyes too (same map as the shader, picture px, y down)
+    const LN = this.lean;
+    const LP = this.portraitMat.uniforms.uLeanP.value as THREE.Vector3;
+    {
+      const ex = (local.x / IA + 0.5) * FACE.w - LP.x, ey = (0.5 - local.y) * FACE.h - LP.y;
+      const ca = Math.cos(LN.a), sa = Math.sin(LN.a);
+      local.x += (ca * ex - sa * ey + LN.x - ex) / FACE.h;
+      local.y -= (sa * ex + ca * ey + LN.y - ey) / FACE.h;
+    }
     const onPos = new THREE.Vector3(gx + local.x * S, gy + local.y * S, -D + local.z * S);
     // the face is a flat picture at depth D, the glasses sit in front of it: slide them along the camera ray
     // (and shrink them) so they land on the same spot of the picture
@@ -941,7 +1195,7 @@ export class Stage {
     const upPos = new THREE.Vector3(0, -0.02, -2.6);
     const pos = onPos.lerp(upPos, e);
     let scl = lerp(onScale, 1, e);
-    const q = hrot.clone().multiply(fp.q.clone()).slerp(new THREE.Quaternion(), e);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -LN.a).multiply(hrot).multiply(fp.q.clone()).slerp(new THREE.Quaternion(), e);
     q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(e * Math.PI) * 0.35, Math.sin(e * Math.PI) * -0.6, Math.sin(e * Math.PI) * 0.12)));
     // new frame: it lifts off the nose a touch and settles back (no spinning through his head)
     q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-k * 0.22, 0, 0)));
@@ -997,7 +1251,12 @@ export class Stage {
     this.ema = this.ema * 0.95 + this.clock.getDelta() * 0.05;
     if (++this.frames % 90 === 0) {
       const pr = this.renderer.getPixelRatio();
-      if (this.ema > 1 / 38 && pr > 0.8) this.setPR(pr - 0.25);
+      // too slow: give up MSAA first (for the rest of the visit), only then resolution
+      // (not during the first seconds: loading and shader warm-up make any machine look slow)
+      if (this.ema > 1 / 38 && !this.msaaOff && !this.light) {
+        if (this.clock.getElapsed() > 8) this.msaaOff = true;
+      }
+      else if (this.ema > 1 / 38 && pr > 0.8) this.setPR(pr - 0.25);
       else if (this.ema < 1 / 58 && pr < this.maxPR) this.setPR(Math.min(this.maxPR, pr + 0.25));
     }
     const dt = Math.min(this.clock.getDelta(), 1 / 20);
@@ -1022,6 +1281,14 @@ export class Stage {
     c.speed = damp(c.speed, w.speed, 3, dt);
     this.pointerS.lerp(this.pointer, 1 - Math.exp(-4 * dt));
 
+    // MSAA only where the frames are still and close (hero, studio); the ride is all motion blur and speed
+    const samples = this.light || this.msaaOff || w.mode === 'ride' ? 0 : 4;
+    if (this.composer.renderTarget1.samples !== samples) {
+      for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+        rt.samples = samples;
+        rt.dispose(); // re-allocated with the new sample count on next use
+      }
+    }
     if (w.mode === 'ride') {
       const r = this.ride;
       // leaving Amman for Wadi Rum: in over the 2nd beat's end, full desert at "Built for the Wadi Rum sun"
@@ -1048,7 +1315,8 @@ export class Stage {
       this.bloom.radius = 0.35;
       this.renderer.toneMappingExposure = 0.92;
       r.renderMirrors(this.renderer);
-      this.composer.render();
+      this.applyGrade();
+    this.composer.render();
       return;
     }
 
@@ -1105,6 +1373,7 @@ export class Stage {
     this.renderer.toneMappingExposure = 1.05;
     if (this.millRun) this.millStep();
     this.renderGlassShadow();
+    this.applyGrade();
     this.composer.render();
   }
 

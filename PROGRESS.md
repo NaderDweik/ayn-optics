@@ -97,3 +97,105 @@ Rules: no commits / pushes. Heavy jobs under systemd-run memory caps (3G default
 
 ## Night run ended 09:50
 Items for the user: paid scanned models (only CC0 eyewear on Poly Haven is used as Balad), real store details, brand fonts, real footage/scan of the face, native Arabic review of new copy, real-GPU session (path tracer idea), check try-on in a real browser.
+
+# Performance pass (2026-12-20, /goat) — goal: smoother + faster, keep every animation
+Method: prod build (vite preview :4173), headless Chrome on the Intel iGPU (ANGLE gl-egl), wheel-scroll the whole page;
+harness `scratchpad/perf.cjs` (fps, p95/p99, janky>25ms, long tasks, per-screen bins, CPU profile with PROF=1).
+A/B: original commit built in a git worktree (`scratchpad/base`, :4174), `scratchpad/ab.sh` interleaves runs (desktop is noisy).
+Baseline prod: 46 fps, p95 50, p99 83, 201 janky, 8.9 s long tasks.
+
+Done (type-checked + built):
+- [x] stage.snapshot: persistent rig (glasses cached per model, reused RTs/quad -> no shader recompiles), GPU flip +
+      un-premultiply, async PBO read-back, WebP encode in a worker (`src/three/shot-worker.ts`). API is now async.
+- [x] checkShaderErrors only in DEV (3 renderers); stage.warm() compileAsync studio+ride after boot; lensdive compileAsync on idle
+- [x] Look gallery: drop-shadow baked into the 1280x760 shots (worker), will-change on moving layers -> 0 janky there
+- [x] Bars animate scaleX not width (RTL origin), kmh/cursor text + #dive style written only on change, cursor loop sleeps
+- [x] Stage canvas antialias off (composer output = one quad, MSAA resolve was waste), bloom mip chain from 1/4 res
+- [x] Background shots wait for a quiet moment (not scrolling)
+After step 1 alone: 54 fps, p99 33, long tasks 0.95 s.
+- [x] lensdive adaptive pixel ratio (fill-bound full-screen layers), starts only when on screen
+- [x] lens-grade CSS filter on #gl moved into a stage ShaderPass (spec matrices, clamped per step, CSS ease 0.6s)
+- [x] lens cursor loop sleeps; .dot-live pulse = scaled ring, sound bars scaleY (no repaint/layout per frame)
+- [x] scroll handler: cached section boxes + lenis.scroll (no getBoundingClientRect per frame)
+- [x] Sonnet review fixes: shot env refresh after HDR, quiet() no stale velocity, baked shadow blur 140 (CSS blur = sigma)
+- [x] Fixed old bugs: Balad card thumbnail was blank (shot before glTF loaded -> Glasses.ready); semi-transparent
+      frames in shots were darkened (double premultiply in the old blit)
+Result, interleaved A/B on a busy desktop (Intel iGPU): fps 20-24 -> 34.5, p95 167-250 -> 67 ms, long tasks 27-36 s -> 1.8 s.
+Visual check (Sonnet, 7 screens): no regressions. Load/ready time unchanged.
+Next ideas (not done): lazy-load lensdive/tryon/mirror chunks (917 KB JS), defer Wadi Rum DEM decode, preload hero textures.
+
+# Hero close-up + four frames (2026-12-20, user request with reference screenshot)
+- [x] Portrait framed closer on wide screens: HERO_CLOSE 1.38, eyes at +11% / +5% of the view (stage.ts consts)
+- [x] Rail: four picks (sahra, rum, jerash, dana) as 136x92 tiles + "All sunglasses →" (#shop, AR i18n), centred
+      under his face (left: 50% + 8vw); finish swatches moved to a column in the corner
+- [x] Picking a frame: stage.tryLook -> head down 18.5 deg (grid max 20) and turned towards the tile (±18 deg,
+      38 deg per NDC); his idle rail glances use the same deep look
+- [x] Composer MSAA x4 (rims crawled in the close-up; canvas never had geometry), off during the ride and on light
+      devices, and dropped for good (before resolution) when frames are slow after the first 8 s
+Verified on screenshots (dev :5173): close-up framing, Sahra -> turns left/down, Dana -> right/down, clean rims.
+
+## Hero: whole-head motion on the frames (2026-12-20)
+- Hovering a tile (mouse) turns his whole head to it and down; leaving the rail he looks back. Click keeps the look while hovered.
+- Head-turn gain to the tiles 38 -> 72 (tiles sit close together, so the old gain gave only about 9 deg); clamp +/-20 (full pose grid).
+- New neck lean in the portrait shader (uLean roll/shift, pivot under the collar): the head and neck tilt towards the turn (about 4 deg) and shift, and the head drops when looking down. It runs on a slower spring than the head, so the body trails the head. Worn glasses get the same map, so they stay on.
+- Mouse follow: the head takes 75% of the gaze (was 50%), up to +/-19 deg.
+- Checked: screenshots of rest, Sahra hover and Dana hover; no stretching at the neck; tsc and build pass.
+
+## Test hero: real 3D head (?hero=walter) (2026-12-20)
+- src/three/walter.ts: loads public/models/walter/walter.glb (the user's download, simplified to 450k tris, 6.7 MB, meshopt + webp). His own glasses are measured, then removed; our frames are fitted to that box.
+- The neck bends in the vertex shader around a pivot below the collar (shoulders stay still); the frames ride on the same matrix. Driven by the existing head spring (pointer, hover/tryLook, idle routine).
+- Frames: frame-a.glb (Madaba), frame-b.glb (Aqaba, Oakley Meta: logo hidden), frame-c.glb (Ajloun). The names are placeholders. Rail thumbnails come from the shot rig (shoot() now takes an Object3D).
+- Gotcha: meshopt-quantised attributes are normalised ints; convert them to float before applyMatrix4, or they clamp to [-1, 1].
+- Left: the CC-BY credit lines (Walter: Roberto Domínguez; the glasses: check their Sketchfab pages); no blinking or eye movement (single mesh); the default hero is unchanged.
+- Neck rig v2: two joints (head nod at the top of the spine about 70%, neck base about 30% plus the lean); the shoulders never move. The chest and the cut shoulders darken into shadow (no hard bust edge).
+
+## Original 3D head (?hero=3d) (2026-12-20)
+- The user asked to stop using the Walter model for eyes and neck (a studio-owned character); we switched to the Lee Perry-Smith head scan (Infinite Realities, CC BY 3.0: credit required), in public/models/head/.
+- src/three/head3d.ts: a settings block per head (HEADS). Eye corners, iris and chin come from MediaPipe face landmarks on an orthographic front render, measured once and hard-coded (no tracker download for visitors).
+- Eyes: the scan's closed lids are cut open as an almond between the MediaPipe corners, with a lash-line darkening. Eyeballs (procedural iris) follow the gaze, a shade shell darkens their top, and the upper-lid shells blink and ride down with a downward look.
+- Neck: the head joint's boundary slants (low under the chin, high at the skull base) so the jaw stays rigid; the neck base takes about 36%; the shoulders stay still; the chest fades into shadow.
+- Frames moved to public/models/frames/. ?hero=walter still loads the earlier test, left as is.
+
+## Walter: eyes on landmarks + spring neck (?hero=walter)
+- Eyes placed from MediaPipe landmarks (EYES_AT in walter.ts), almond cut; left eye (viewer's) made smaller and nudged right on request; resting upper lid lowered (-0.5).
+- Neck: head joint and neck base each run their own spring (head fast with slight overshoot, neck late and heavy), breathing + faint sway at rest, chin pokes forward on look-down, slanted head boundary so the jaw no longer squashes.
+- Shoulders: modelled in Blender (via Blender MCP) as a lofted torso under his collar, shirt colour sampled from the scan; exported in the glasses' frame to public/models/walter/shoulders.glb and placed from walter.glb's own lens centres. Chest fade moved down to -2.3..-1.7.
+
+## 2026-12-20 late — Walter head rebuilt clean (Blender: walter-shoulders.blend)
+- Baked HeadOne dropped. `HeadClean` = fresh import of source/Mr Whit.glb; Color/ORM/Normal images and UVMap untouched.
+- Geometry only: merge by distance, collar shell + specks deleted, normals recalculated, flared bottom rim trimmed (neck_waist.py).
+- Scan has NO photo data (pure black) on his right temple/jaw/ear and the whole back of the skull. Material fix (head_fix.py, side_gain.py):
+  SideGain colour attribute brightens his darker right cheek; 2nd UV map `UVMirror` reads his left side where the right is black;
+  back of skull = tiling skin tile in his scalp tone. Masks in colour attribute `FixMask`.
+- Neck = separate `NeckSkin` mesh (neck_geo.py + neck_ring.py), top ring tucked inside the head rim, tilted 17°, tapers wider at the base;
+  tiling albedo + pore normal map (NeckSkin_albedo/normal), tone matched to the scalp.
+- Shirt: back notch fixed (hole shallower at the back), front V restored.
+- Black triangles were the preview cameras' "up" markers (now hidden in the viewport).
+- Renders: ~/Downloads/walter-white-breaking-bad/head-clean-5views.png
+- Open: faint join line neck/head (right side + back), small jagged edge at the back of the collar, GLB export (needs a final
+  bake of the material fixes into NEW images for glTF), site wiring.
+- 23:xx fix pass (checked in Material Preview via mp.py capture): face brightening replaced by mirrored left side wherever gain>2
+  (mirror_boost.py, no centre seam); back of skull + neck = real scalp patch from the scan (scalp_tile.py, ScalpTile.png);
+  head rim smoothed (rim_clean.py), neck follows the skull curve (neck_ring.py Hermite), join faded (join_blend.py);
+  chest V cut removed (collar opening only). Views: ~/Downloads/walter-white-breaking-bad/head-fixed-6views.png
+- Still visible: jagged stubble edge on his right jaw/side, small hole under the collar at the back, pale neck tab at the front.
+- User decision: face = ORIGINAL scan texture, untouched (no gain, no mirror; FixMask R=0, SideGain bypassed).
+  Fill (real scalp tile) only behind the ears. LensFrame empty axes shrunk (its axis line looked like a seam).
+- 2026-12-20: user asked again to fix the black right side -> restored the blend fix (restore_right.py: gain on own skin + mirror only
+  where the scan has no photo, never the face centre). Jaw edge smoothed (edge_smooth.py), neck reaches under the whole edge.
+  Open: small notch under the right chin (beard_neck.py written, not run); back collar gap.
+- 2026-12-20: smooth neck follow (?hero=walter): head target now from the continuous pointer angle (not the eye-saccade
+  targets), head spring K 11 critically damped; walter.ts joints: head 0.55 / neck 0.45 of the yaw, springs 60/0.88 + 24/0.98.
+  Checked headless: turns left/right, looks up, nods down. Not committed.
+- 2026-12-20: nose only (nose_fix.py): his right half of the nose mirrored from the left (FixMask R), soft at the centre line; old R in nose_old_R.npy.
+
+## 2026-12-21 — Walter bust is the default hero
+- Blender: web_bake.py bakes HeadClean's Material Preview colour (all fixes) into NEW image HeadBaked (4096, cache/prev/HeadBaked.png);
+  web_export.py makes HeadWeb (decimated 0.2 -> 262k tris, baked colour + original ORM/normal) and exports HeadWeb, NeckSkin,
+  shirt (Torso/Collar/Placket/Buttons) and his glasses in the old walter.glb space (lenses on +X, face +Z, same scale).
+  Re-export: in Blender run web_export.py with REUSE=True; then scratchpad opt.mjs (webp q86, face 4096, rest 2048, meshopt).
+- public/models/walter/walter2.glb (5.9 MB). walter.ts: loads walter2.glb, no shoulders.glb; head/neck/collar opaque, chest fades
+  (BUST desktop, BUST_TALL phones via setTall); neck toned to the cheeks + jaw shadow (NECK_SHADE).
+- stage.ts: Walter is the default hero (?hero=portrait for the old portrait, ?hero=3d for the other head).
+- Checked headless (desktop 1440x900 rest + turns; phone 390x844). Not committed.
+- Unused now (not deleted): public/models/walter/walter.glb, shoulders.glb, bust.glb.

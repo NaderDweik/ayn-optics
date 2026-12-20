@@ -290,6 +290,7 @@ export function initLensDive(host: HTMLElement): void {
   }
   const dprCap = Math.min(window.devicePixelRatio || 1, 1.75);
   renderer.setPixelRatio(dprCap);
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setClearColor(0x0a0909, 1);
   host.appendChild(canvas);
 
@@ -513,7 +514,7 @@ export function initLensDive(host: HTMLElement): void {
     camera.aspect = w / h;
     camera.fov = w / h < 1 ? 66 : 50;
     camera.updateProjectionMatrix();
-    dustUni.uScale.value = 60 * dprCap * (h / 900);
+    dustUni.uScale.value = 60 * renderer.getPixelRatio() * (h / 900);
     dirty = true;
   };
   resize();
@@ -601,7 +602,19 @@ export function initLensDive(host: HTMLElement): void {
     applyScene(ps);
     setCaptions(ps);
     renderer.render(scene, camera);
+    // adaptive resolution (same rule as the main stage): a dozen full-screen glowing layers are fill-bound on
+    // integrated GPUs; the soft additive look hides a lower pixel ratio, fast GPUs stay at full sharpness
+    ema = ema * 0.94 + dt * 0.06;
+    if (++frames % 45 === 0) {
+      const pr = renderer.getPixelRatio();
+      const next = ema > 1 / 45 ? Math.max(dprCap * 0.55, pr - 0.15) : ema < 1 / 58 ? Math.min(dprCap, pr + 0.1) : pr;
+      if (Math.abs(next - pr) > 0.01) {
+        renderer.setPixelRatio(next);
+        dustUni.uScale.value = 60 * next * (H / 900);
+      }
+    }
   };
+  let ema = 1 / 60, frames = 0;
 
   const start = () => {
     if (running) return;
@@ -614,10 +627,14 @@ export function initLensDive(host: HTMLElement): void {
     cancelAnimationFrame(raf);
   };
 
+  // compile the dive's shaders in the background long before it is reached
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500));
+  idle(() => void renderer.compileAsync(scene, camera).catch(() => undefined));
+
   const io = new IntersectionObserver((es) => {
     inView = es[es.length - 1].isIntersecting;
     if (inView && !document.hidden) start(); else stop();
-  }, { rootMargin: '20% 0px 20% 0px' });
+  }, { rootMargin: '2% 0px 2% 0px' }); // shaders are pre-compiled, so start only when it is (almost) on screen
   io.observe(section);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop(); else if (inView) start();

@@ -1,8 +1,8 @@
 # AYN · Eyewear from Amman
 
-An interactive 3D shop for a (fictional) sunglasses studio in Amman. Everything you see is built in code with three.js. There are no photos and no downloaded 3D models.
+An interactive 3D shop for a (fictional) sunglasses studio in Amman, built in code with three.js. The one exception is the hero, Walter: a 3D bust prepared in Blender (see below).
 
-- **Hero:** a floating product in front of a red sun. Pick a model from the rail to switch it.
+- **Hero:** Walter, a real 3D bust in front of a red sun. He follows your cursor with his eyes, head and neck (spring joints, so the neck lags the head like a real one), blinks, and wears the frame you pick from the rail. `?hero=portrait` shows the earlier photo portrait.
 - **Scroll to ride:** the camera dives into the lens and you ride through a dusk city *wearing* the frame. You can switch the lens tint live.
 - **Craft:** the frame comes apart as you scroll, with labels that follow each part.
 - **Make yours:** drag to rotate. Choose the model, frame finish and lens. Laser engraving is shown on the temple in close-up. Fold and X-ray views.
@@ -18,6 +18,12 @@ An interactive 3D shop for a (fictional) sunglasses studio in Amman. Everything 
 - **Bag:** kept on your device, with a free-delivery meter, cash-on-delivery checkout and an order confirmation.
 - **Eye test booking** at the Rainbow Street studio.
 - **English and Arabic** (full right-to-left layout).
+
+## Walter, built in Blender
+
+![Walter in Blender](docs/walter-blender.jpg)
+
+Head scan: Roberto Domínguez (Sketchfab), CC BY.
 
 ## Run
 

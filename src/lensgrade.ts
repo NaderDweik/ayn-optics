@@ -17,6 +17,15 @@ const GRADES: Record<TintId, Grade> = {
   clear: { contrast: 1.04, saturate: 1, brightness: 1.02, sepia: 0, hue: 0, rgb: '255,255,255' },
 };
 
+/** The grade as numbers, at strength k (same maths as filterFor), for renderers that apply it themselves. */
+export type GradeParams = { contrast: number; saturate: number; brightness: number; sepia: number; hue: number };
+function paramsFor(id: TintId, k: number): GradeParams {
+  const g = GRADES[id];
+  const m = (v: number) => 1 + (v - 1) * k;
+  return { contrast: m(g.contrast), saturate: m(g.saturate), brightness: m(g.brightness), sepia: g.sepia * k, hue: g.hue * k };
+}
+const IDENTITY: GradeParams = { contrast: 1, saturate: 1, brightness: 1, sepia: 0, hue: 0 };
+
 /** Build a filter string; k=1 full lens strength, k=0 identity. */
 function filterFor(id: TintId, k: number): string {
   const g = GRADES[id];
@@ -60,7 +69,7 @@ const CSS = `
 const INTERACTIVE = 'a,button,[role=button],input,label';
 const TEXT_INPUT = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),textarea,select,[contenteditable=""],[contenteditable="true"]';
 
-export function initLensGrade(): {
+export function initLensGrade(onGrade?: (g: GradeParams) => void): {
   setTint(id: TintId, silent?: boolean): void;
   setGrade(on: boolean): void;
 } {
@@ -88,7 +97,11 @@ export function initLensGrade(): {
   let settleTimer = 0;
 
   function applyGradeFilter(): void {
-    root.style.setProperty('--grade-f', !gradeOn || tint === 'clear' ? 'none' : filterFor(tint, GRADE_K));
+    const off = !gradeOn || tint === 'clear';
+    // with a WebGL handler the grade is the stage's last shader pass (a CSS filter on a full-screen canvas costs an
+    // extra compositor pass every frame); the CSS filter stays as the fallback
+    if (onGrade) onGrade(off ? IDENTITY : paramsFor(tint, GRADE_K));
+    else root.style.setProperty('--grade-f', off ? 'none' : filterFor(tint, GRADE_K));
     grade.style.opacity = gradeOn && tint !== 'clear' ? '1' : '0';
     grade.style.display = gradeOn ? '' : 'none';
   }
@@ -154,6 +167,13 @@ export function initLensGrade(): {
     let down = false;
     let last = performance.now();
     const el = lens;
+    let ticking = true;
+    const wake = (): void => {
+      if (ticking) return;
+      ticking = true;
+      last = performance.now();
+      requestAnimationFrame(tick);
+    };
 
     const onMove = (e: PointerEvent): void => {
       if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
@@ -169,6 +189,7 @@ export function initLensGrade(): {
       overText = !!t?.closest(TEXT_INPUT);
       overLink = !!t?.closest(INTERACTIVE);
       el.classList.toggle('link', overLink && !reducedMq.matches);
+      wake();
     };
     addEventListener('pointermove', onMove, { passive: true });
     addEventListener('pointerdown', () => {
@@ -181,9 +202,9 @@ export function initLensGrade(): {
     };
     addEventListener('pointerup', up, { passive: true });
     addEventListener('pointercancel', up, { passive: true });
-    root.addEventListener('pointerleave', () => { inWindow = false; });
-    document.addEventListener('mouseleave', () => { inWindow = false; });
-    addEventListener('blur', () => { inWindow = false; });
+    root.addEventListener('pointerleave', () => { inWindow = false; wake(); });
+    document.addEventListener('mouseleave', () => { inWindow = false; wake(); });
+    addEventListener('blur', () => { inWindow = false; wake(); });
 
     const tick = (now: number): void => {
       const dt = Math.min(64, now - last);
@@ -200,9 +221,12 @@ export function initLensGrade(): {
       const loading = !!document.body.classList.contains('loading');
       el.classList.toggle('on', seen && inWindow && !overText && !loading);
       void down;
-      requestAnimationFrame(tick);
+      // sleep once the lens has caught up; pointer events wake it again
+      if (Math.abs(tx - x) + Math.abs(ty - y) > 0.1) requestAnimationFrame(tick);
+      else ticking = false;
     };
     requestAnimationFrame(tick);
+    new MutationObserver(wake).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 
   applyLensTint();

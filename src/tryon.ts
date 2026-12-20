@@ -157,6 +157,7 @@ export class TryOn {
     if (!this.renderer) {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.studioTex = studioEnvironment(this.renderer);
       this.scene.environment = this.studioTex;

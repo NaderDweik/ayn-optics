@@ -32,7 +32,7 @@ export class Bag {
     form: document.getElementById('checkout') as HTMLFormElement,
   };
 
-  constructor(private shot: (c: Config) => string, private toast: (s: string) => void) {
+  constructor(private shot: (c: Config) => Promise<string>, private toast: (s: string) => void) {
     document.getElementById('bagBtn')!.addEventListener('click', () => this.open(true));
     document.getElementById('bagClose')!.addEventListener('click', () => this.open(false));
     this.el.scrim.addEventListener('click', () => this.open(false));
@@ -144,13 +144,19 @@ export class Bag {
     this.el.list.innerHTML = this.items
       .map((i) => {
         let img = this.imgs.get(i.key);
-        if (!img) {
-          img = this.shot(i.cfg);
+        if (img === undefined) {
+          img = '';
           this.imgs.set(i.key, img);
+          const key = i.key;
+          this.shot(i.cfg).then((u) => {
+            this.imgs.set(key, u);
+            const el = this.el.list.querySelector<HTMLImageElement>(`img[data-k="${CSS.escape(key)}"]`);
+            if (el) el.src = u;
+          });
         }
         const m = byId(models, i.cfg.model);
         const eng = i.cfg.engraving ? `<br>${t('r.engr')}: “${i.cfg.engraving}”` : '';
-        return `<div class="bi"><img src="${img}" alt=""><div><h4>${tx(m.name)}</h4><p>${tx(byId(finishes, i.cfg.finish).name)} · ${tx(byId(tints, i.cfg.tint).name)}${eng}</p>
+        return `<div class="bi"><img src="${img}" data-k="${i.key}" alt=""><div><h4>${tx(m.name)}</h4><p>${tx(byId(finishes, i.cfg.finish).name)} · ${tx(byId(tints, i.cfg.tint).name)}${eng}</p>
           <div class="qty"><button data-k="${i.key}" data-d="-1" aria-label="-">−</button><b>${i.qty}</b><button data-k="${i.key}" data-d="1" aria-label="+">+</button></div></div>
           <div class="bi-r"><b class="price">${money(priceOf(i.cfg) * i.qty)}</b><button class="rm" data-k="${i.key}" data-d="0">${t('r.remove')}</button></div></div>`;
       })
